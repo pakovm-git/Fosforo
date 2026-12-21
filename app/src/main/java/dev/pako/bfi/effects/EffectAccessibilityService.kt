@@ -16,6 +16,7 @@ class EffectAccessibilityService : AccessibilityService() {
     private var black:NativeBfiView?=null
     private var root:FrameLayout?=null
     private var layout:WindowManager.LayoutParams?=null
+    private var blackLayout:WindowManager.LayoutParams?=null
     private val runtime get()=(application as BfiApplication).runtime
     override fun onServiceConnected(){instance=this}
     override fun onAccessibilityEvent(event:AccessibilityEvent?)=Unit
@@ -26,11 +27,20 @@ class EffectAccessibilityService : AccessibilityService() {
     fun show(engine:EffectRenderer,ready:(OverlayTextureView)->Unit) {
         remove()
         engine.bfiInOutput=false
-        val texture=OverlayTextureView(this,engine,ready)
-        val blackout=NativeBfiView(this,texture)
+        var textureReady=false;var blackoutReady=false;var delivered=false
+        lateinit var texture:OverlayTextureView
+        lateinit var blackout:NativeBfiView
+        fun readyOutput() {
+            if(delivered || !textureReady || !blackoutReady)return
+            delivered=true
+            if(engine.phase=="crt")CaptureExclusion.apply(blackout)
+            ready(texture)
+        }
+        texture=OverlayTextureView(this,engine){textureReady=true;readyOutput()}
+        blackout=NativeBfiView(this,texture){blackoutReady=true;readyOutput()}
         val window=FrameLayout(this).apply {
             isClickable=false;isFocusable=false
-            addView(texture,FrameLayout.LayoutParams(-1,-1));addView(blackout,FrameLayout.LayoutParams(-1,-1))
+            addView(texture,FrameLayout.LayoutParams(-1,-1))
         }
         val params=WindowManager.LayoutParams(-1,-1,WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
@@ -39,8 +49,13 @@ class EffectAccessibilityService : AccessibilityService() {
             layoutInDisplayCutoutMode=WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
             setFitInsetsTypes(0)
         }
-        output=texture;black=blackout;root=window;layout=params
-        try { getSystemService(WindowManager::class.java).addView(window,params) }
+        val blackoutParams=WindowManager.LayoutParams().apply{copyFrom(params)}
+        output=texture;black=blackout;root=window;layout=params;blackLayout=blackoutParams
+        try {
+            val manager=getSystemService(WindowManager::class.java)
+            manager.addView(window,params)
+            manager.addView(blackout,blackoutParams)
+        }
         catch(error:Exception){remove();throw error}
     }
     fun visible(value:Boolean,preferredMode:Int=0) {
@@ -49,6 +64,11 @@ class EffectAccessibilityService : AccessibilityService() {
         if(params.alpha!=alpha || params.preferredDisplayModeId!=preferredMode){
             params.alpha=alpha;params.preferredDisplayModeId=preferredMode
             getSystemService(WindowManager::class.java).updateViewLayout(window,params)
+            val blackout=black;val blackoutParams=blackLayout
+            if(blackout!=null && blackoutParams!=null) {
+                blackoutParams.alpha=alpha;blackoutParams.preferredDisplayModeId=preferredMode
+                getSystemService(WindowManager::class.java).updateViewLayout(blackout,blackoutParams)
+            }
         }
     }
     internal fun outputForInspection()=output
@@ -59,8 +79,9 @@ class EffectAccessibilityService : AccessibilityService() {
     fun resumeClock(){black?.resume()}
     fun remove() {
         black?.close();output?.close()
+        black?.let { runCatching { getSystemService(WindowManager::class.java).removeViewImmediate(it) } }
         root?.let { runCatching { getSystemService(WindowManager::class.java).removeViewImmediate(it) } }
-        black=null;output=null;root=null;layout=null
+        black=null;output=null;root=null;layout=null;blackLayout=null
     }
     companion object { var instance:EffectAccessibilityService?=null;private set }
 }

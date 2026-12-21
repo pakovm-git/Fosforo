@@ -20,7 +20,7 @@ Device tests can alter preferences. Preserve and restore the user's current sett
 ## Fósforo2 GPU capture test build
 
 The debug APK is the separate **Fósforo2** app (`dev.pako.bfi.fosforo2`, version
-`1.0-gpu-test3`); its code namespace remains `dev.pako.bfi`. Install `fosforo2.apk`
+`1.0-gpu-test4`); its code namespace remains `dev.pako.bfi`. Install `fosforo2.apk`
 alongside stable Fósforo. Its settings, downloaded shaders, accessibility service,
 notification permission and capture consent are separate. Do not uninstall or
 clear stable Fósforo to install this test build.
@@ -103,6 +103,40 @@ this app's earlier Nova SurfaceView path blocked input. Any alternative output
 must first preserve trusted input, capture exclusion, native blackout timing and
 Stop/lock lifecycle behavior. This profiling pass changed no app code or device
 settings; test3 remains the installed build.
+
+### Test4: BFI independent of shader window buffers
+
+With Dolphin, Lottes, 120 Hz and the 1,1 pattern, the tester reported flashing
+while test3 remained RUNNING with capture active. A five-second software cadence
+sample had 496 native draws, 107 skipped target slots and 103 consecutive repeated
+black/clear states. Shader draw plus swap stayed below 2.2 ms. A separate six-second
+graphics trace found the window RenderThread waiting for free buffers: dequeue
+averaged 7.54 ms and reached 21.27 ms. Off-CPU sampling located about 47% of that
+thread's wall time under BufferQueueProducer waiting for a free slot.
+
+The same Dolphin scene with Fósforo CRT off had 773 native draws, no skipped
+target slots and one repeated state; a five-second trace had 600 UI frames and
+0.023 ms mean window dequeue. Restarting combined output briefly produced steady
+software cadence, then another trace returned to 10.22 ms mean dequeue and
+173 repeated BFI states in its paired cadence sample. The tester confirmed that
+visible flashing continued. These samples diagnose software scheduling; a draw
+or preferred target is not evidence that the panel presented that black state.
+The separate Flycast stop has not yet been reproduced or assigned a cause.
+
+Test4 submits blackout alpha transactions from a static, separate trusted window,
+leaving shader window redraws driven by captured input. Assembly, lint, all 164
+unit tests, APK signature and alignment passed. It was installed with effects
+stopped; preferences were byte-for-byte unchanged and stable Fósforo remained
+installed. Retest combined Dolphin and Flycast, input, BFI-only, CRT-only, scope
+pause/resume, Stop and lock. Device presentation results are pending.
+
+The bounded shell-only cadence CSV now distinguishes `bfi` alpha submissions from
+`native` static-window buffer draws (target zero). After collecting at least 200
+samples with a 120 Hz display and 1,1 pattern, run
+`python3 scripts/check-bfi-cadence.py /path/to/output-cadence.csv`.
+It rejects the captured faulty cadence and accepts the BFI-only control. Its 1%
+software skip/repeat threshold is a regression check, not an optical accuracy
+claim. Keep device CSVs and traces outside Git.
 
 ## 0.7.0 integration
 

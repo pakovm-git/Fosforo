@@ -14,7 +14,7 @@ android {
     buildTypes {
         debug {
             applicationIdSuffix = ".fosforo2"
-            versionNameSuffix = "-gpu-test3"
+            versionNameSuffix = "-gpu-test4"
         }
     }
     compileOptions {

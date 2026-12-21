@@ -4,6 +4,17 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class RenderCadenceTest {
+    @Test fun blackoutTransactionsAreDistinctFromStaticWindowDraws() {
+        val trace=RenderCadence()
+        trace.blackout(100,true)
+        assertFalse(trace.stop().contains("bfi,"))
+        trace.start()
+        trace.blackout(200,false)
+        trace.nativeDraw(0,true)
+        val rows=trace.stop().lineSequence().toList()
+        assertTrue(rows.any{it.startsWith("bfi,200,200,0,") && it.endsWith(",0,false,200")})
+        assertTrue(rows.any{it.startsWith("native,0,0,0,") && it.endsWith(",0,true,0")})
+    }
     @Test fun optInTraceIsBoundedAndStopsRecording() {
         val trace=RenderCadence()
         trace.nativeDraw(1,true)

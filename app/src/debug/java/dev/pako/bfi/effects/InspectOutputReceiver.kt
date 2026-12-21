@@ -45,7 +45,7 @@ class InspectOutputReceiver:BroadcastReceiver() {
                             EffectAccessibilityService.instance?.blackLayerForInspection()?.let{layer->
                                 val canvas=android.graphics.Canvas(bitmap)
                                 canvas.scale(bitmap.width.toFloat()/layer.width.coerceAtLeast(1),bitmap.height.toFloat()/layer.height.coerceAtLeast(1))
-                                layer.draw(canvas)
+                                layer.drawForInspection(canvas)
                             }
                             File(folder,"frame-$index.png").outputStream().use{bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it)}
                         }

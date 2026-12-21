@@ -75,7 +75,7 @@ class EffectsSession(private val context:Context,private val runtime:BfiRuntime,
             main.post { if(!closed && gate===captureGate && !captureGate.stopped)action() }
         }
         val renderer=EffectRenderer(context,
-            inputReady={surface->dispatch { try { attachCapture(surface) }catch(error:Exception){fail("Capture stopped: ${error.message}")} }},
+            inputReady={surface->dispatch { try { captureSurface=surface;if(excluded)attachCapture(surface) }catch(error:Exception){fail("Capture stopped: ${error.message}")} }},
             frameAvailable={timestamp->dispatch { if(captureGate.observe(timestamp,false))lastAccepted=SystemClock.elapsedRealtime() }},
             processed={dispatch { processed() }},
             failure={message->dispatch { fail(message) }}).apply {
@@ -96,7 +96,10 @@ class EffectsSession(private val context:Context,private val runtime:BfiRuntime,
             sourceW=bounds.width();sourceH=bounds.height()
         }
         overlay.show(renderer) { view ->
-            if(crt && gate===captureGate && !captureGate.stopped){CaptureExclusion.apply(view);excluded=true}
+            if(crt && gate===captureGate && !captureGate.stopped){
+                CaptureExclusion.apply(view);excluded=true
+                captureSurface?.let{attachCapture(it)}
+            }
         }
     }
     private fun attachCapture(surface:Surface) {

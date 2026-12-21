@@ -34,6 +34,18 @@ A later running test3 trace confirmed short swaps; the tester reported nearly
 instant response. See TESTING.md for shader differences and timing limits. The API
 uses the monotonic clock described in the [EGL extension specification](https://registry.khronos.org/EGL/extensions/ANDROID/EGL_ANDROID_presentation_time.txt).
 
+The fourth test build separates blackout from the shader's window buffers.
+`NativeBfiView` draws one black buffer in a second non-touchable, non-focusable
+accessibility window. Its vsync callback changes that window's alpha with a
+SurfaceControl transaction tagged with the selected frame timeline. It does not
+invalidate the shader tree or request transparent GL buffers for BFI-only output.
+Both owned window roots must be ready and excluded before MediaProjection starts;
+early GL input readiness waits for exclusion. The existing session gate still
+owns late callbacks. Pause hides both windows and stops the clock; Stop removes
+both windows and releases the transaction. No child SurfaceView or input-security
+override is introduced. Root access and API33 frame-timeline tagging use narrowly
+scoped private APIs; unsupported operations stop the effects.
+
 The debug application is Fósforo2 (`dev.pako.bfi.fosforo2`), installed separately
 from stable. See [test steps](TESTING.md#fósforo2-gpu-capture-test-build). Builds,
 unit tests and lint cannot establish physical panel timing or a speedup factor.

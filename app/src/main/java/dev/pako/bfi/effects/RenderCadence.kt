@@ -10,6 +10,7 @@ internal class RenderCadence {
         if(active)synchronized(this){if(active && rows.size<4096)rows+="draw,$requested,$consumed,$requestTime,$begin,$end,$black,$target"}
     }
     fun nativeDraw(target:Long,black:Boolean){if(active)synchronized(this){if(active && rows.size<4096)rows+="native,$target,$target,0,${System.nanoTime()},0,$black,$target"}}
+    fun blackout(target:Long,black:Boolean){if(active)synchronized(this){if(active && rows.size<4096)rows+="bfi,$target,$target,0,${System.nanoTime()},0,$black,$target"}}
     fun updated(time:Long){if(active)synchronized(this){if(active && rows.size<4096)rows+="update,0,0,0,$time,0,false,0"}}
     fun dropped(){if(active)synchronized(this){coalesced++}}
     @Synchronized fun stop():String {active=false;return "# coalesced=$coalesced\nkind,requested,consumed,requestTime,begin,end,black,target\n"+rows.joinToString("\n")+"\n"}
