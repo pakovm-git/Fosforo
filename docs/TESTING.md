@@ -20,7 +20,7 @@ Device tests can alter preferences. Preserve and restore the user's current sett
 ## Fósforo2 GPU capture test build
 
 The debug APK is the separate **Fósforo2** app (`dev.pako.bfi.fosforo2`, version
-`1.0-gpu-test4`); its code namespace remains `dev.pako.bfi`. Install `fosforo2.apk`
+`1.0-gpu-test5`); its code namespace remains `dev.pako.bfi`. Install `fosforo2.apk`
 alongside stable Fósforo. Its settings, downloaded shaders, accessibility service,
 notification permission and capture consent are separate. Do not uninstall or
 clear stable Fósforo to install this test build.
@@ -130,13 +130,44 @@ stopped; preferences were byte-for-byte unchanged and stable Fósforo remained
 installed. Retest combined Dolphin and Flycast, input, BFI-only, CRT-only, scope
 pause/resume, Stop and lock. Device presentation results are pending.
 
+A confirmed test4 combined session used Newpixie (the earlier test3 failure used
+Lottes). Its six-second graphics trace had 720 main display callbacks; window
+dequeue averaged 0.285 ms, maximum 3.254 ms, and main doFrame maximum was 5.874 ms.
+The paired cadence had 972 BFI transactions, no skipped target slots and no
+black-window buffer redraws. A second six-second compositor trace classified all
+719 blackout transactions as on-time with no jank; the shader-window transactions
+were also on-time. These are transaction/presentation software records, not an
+optical measurement or a same-shader speedup factor.
+
+Both cadence windows nevertheless contained one repeated 1,1 state while target
+steps remained consecutive. Target drift relative to advertised 120 Hz was
+7.47 ms and 5.86 ms across those windows. Test5 corrects accumulated clock error;
+its refresh-mismatch and backward-target tests both failed before the clock fix.
+The separate Flycast stop still needs a confirmed test5 reproduction.
+
+Test5 passed assembly, lint, all 166 tests and signature/alignment checks, then
+was installed with effects stopped and preferences byte-for-byte unchanged.
+In a confirmed combined Dolphin/Newpixie session, three eight-second samples
+contained 2,888 blackout transactions with no skipped target slots, no repeated
+1,1 states and no blackout-window buffer redraws. Capture remained RUNNING. A
+separate six-second compositor trace classified all 719 blackout transactions
+and 717 shader-window transactions as on-time with no jank. Physical/optical
+timing and the separate Flycast stop still require verification.
+
+Test5 also exposes `--ez stop true` on the existing DUMP-permission debug receiver,
+calling the normal runtime Stop path. Use this ADB command before future updates
+instead of asking the tester to press Stop. Starting still requires the ordinary
+capture-consent flow. Cadence start deletes the previous CSV even if output is
+off, preventing a stopped session from returning stale evidence.
+
 The bounded shell-only cadence CSV now distinguishes `bfi` alpha submissions from
 `native` static-window buffer draws (target zero). After collecting at least 200
 samples with a 120 Hz display and 1,1 pattern, run
 `python3 scripts/check-bfi-cadence.py /path/to/output-cadence.csv`.
-It rejects the captured faulty cadence and accepts the BFI-only control. Its 1%
-software skip/repeat threshold is a regression check, not an optical accuracy
-claim. Keep device CSVs and traces outside Git.
+It requires no skipped slots or repeated states in that sample, rejecting both
+the sustained buffer-starvation failure and the isolated clock slips in earlier
+captures. This is a software regression check, not an optical accuracy claim.
+Keep device CSVs and traces outside Git.
 
 ## 0.7.0 integration
 

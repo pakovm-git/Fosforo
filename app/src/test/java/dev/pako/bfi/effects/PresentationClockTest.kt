@@ -17,6 +17,21 @@ class PresentationClockTest {
         assertEquals(4L, clock.slot(1400))
         assertTrue(BfiPattern.parse("1,1,2,1")!!.blackAt(clock.slot(1400)))
     }
+    @Test fun slightlyDifferentActualRefreshDoesNotAccumulateAPhaseSlip() {
+        val clock=PresentationClock(8_333_333.0)
+        repeat(1200) { frame ->
+            assertEquals(frame.toLong(),clock.slot(1_000_000_000L+frame*8_341_667L))
+        }
+    }
+    @Test fun duplicateOrBackwardTargetsDoNotShiftTheNextSlot() {
+        val clock=PresentationClock(100.0)
+        assertEquals(0L,clock.slot(1000))
+        assertEquals(1L,clock.slot(1100))
+        assertEquals(1L,clock.slot(1100))
+        assertEquals(1L,clock.slot(1000))
+        assertEquals(2L,clock.slot(1200))
+        assertEquals(5L,clock.slot(1500))
+    }
     @Test fun periodMustBeFiniteAndPositive() {
         listOf(0.0,-1.0,Double.NaN,Double.POSITIVE_INFINITY).forEach {
             assertThrows(IllegalArgumentException::class.java) { PresentationClock(it) }

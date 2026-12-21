@@ -11,6 +11,7 @@ import java.io.File
 class InspectOutputReceiver:BroadcastReceiver() {
     override fun onReceive(context:Context,intent:Intent) {
         val runtime=(context.applicationContext as dev.pako.bfi.BfiApplication).runtime
+        if(intent.getBooleanExtra("stop",false)){runtime.stop();return}
         if(intent.getBooleanExtra("check_library",false)) {runtime.stop();ShaderLibrary.scan(context);return}
         intent.getStringExtra("check_shader")?.let { id ->
             val pending=goAsync()
@@ -27,6 +28,7 @@ class InspectOutputReceiver:BroadcastReceiver() {
             File(context.filesDir,"effects-state.txt").writeText("libraryBusy=${ShaderLibrary.status.busy}\nlibraryStatus=${ShaderLibrary.status.message.replace('\n',' ')}\naccessibility=${EffectAccessibilityService.instance!=null}\nnotifications=${dev.pako.bfi.ExperimentService.notificationsReady(context)}\nreadiness=${runtime.readiness()}\nenabled=${s.userEnabled}\nphase=${s.phase}\nreason=${s.reason}\nsession=${s.session}\ncapture=${runtime.captureActive}\ncrtNeedsRestart=${runtime.crtNeedsRestart}\nbfi=${s.settings.bfiEnabled}\ncrt=${s.settings.crtEnabled}\nshader=${s.settings.shaderId}\nwindowAlpha=${EffectAccessibilityService.instance?.windowAlphaForInspection()}\nwindowAttached=${EffectAccessibilityService.instance?.windowAttachedForInspection()}\npattern=${Session.pattern.encoded}\n")
             return
         }
+        if(intent.getStringExtra("cadence")=="start")File(context.filesDir,"output-cadence.csv").delete()
         val output=EffectAccessibilityService.instance?.outputForInspection()?:return
         when(intent.getStringExtra("cadence")) {
             "start"->{output.cadence.start();return}

@@ -4,10 +4,14 @@ import kotlin.math.roundToLong
 
 internal class PresentationClock(private val periodNanos: Double) {
     init { require(periodNanos.isFinite() && periodNanos > 0) }
-    private var anchor: Long? = null
+    private var previousTarget: Long? = null
+    private var previousSlot=0L
     fun slot(targetNanos: Long): Long {
-        val start = anchor ?: targetNanos.also { anchor = it }
-        return ((targetNanos - start) / periodNanos).roundToLong().coerceAtLeast(0)
+        val previous=previousTarget?:return 0L.also{previousTarget=targetNanos}
+        // Quantize each gap so a slightly inaccurate reported refresh cannot accumulate phase error.
+        val steps=((targetNanos-previous)/periodNanos).roundToLong()
+        if(steps>0){previousSlot+=steps;previousTarget=targetNanos}
+        return previousSlot
     }
 }
 

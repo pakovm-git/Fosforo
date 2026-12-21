@@ -15,8 +15,8 @@ def check(path):
     repeats = sum(a["black"] == b["black"] for a, b in zip(rows, rows[1:]))
     print(f"{len(rows)} blackout samples; {skipped} skipped 120 Hz slots; {repeats} repeated states")
     assert all(step > 0 for step in steps), "Duplicate or backward presentation targets"
-    assert skipped / sum(steps) < .01, "More than 1% of blackout slots were skipped"
-    assert repeats / len(steps) < .01, "More than 1% of 1,1 states failed to alternate"
+    assert skipped == 0, "Blackout presentation slots were skipped"
+    assert repeats == 0, "The 1,1 blackout states failed to alternate"
 
 
 if __name__ == "__main__":

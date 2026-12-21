@@ -46,6 +46,13 @@ both windows and releases the transaction. No child SurfaceView or input-securit
 override is introduced. Root access and API33 frame-timeline tagging use narrowly
 scoped private APIs; unsupported operations stop the effects.
 
+Test5 also quantizes the gap between consecutive presentation targets instead of
+dividing elapsed session time by the advertised period. The Nova's target clock
+drifts slightly from the advertised 120 Hz, so an absolute session anchor could
+insert an extra phase step even without missed callbacks. Per-gap quantization
+retains skipped-frame advancement and ignores duplicate/backward targets without
+accumulating that frequency error.
+
 The debug application is Fósforo2 (`dev.pako.bfi.fosforo2`), installed separately
 from stable. See [test steps](TESTING.md#fósforo2-gpu-capture-test-build). Builds,
 unit tests and lint cannot establish physical panel timing or a speedup factor.
