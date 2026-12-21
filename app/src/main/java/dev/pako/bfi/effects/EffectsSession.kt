@@ -39,7 +39,7 @@ class EffectsSession(private val context:Context,private val runtime:BfiRuntime,
     var error:String?=null;private set
     fun sync() {
         val settings=runtime.state.settings
-        Session.temporalEffect=if(settings.bfiEnabled)TemporalEffect.BFI else TemporalEffect.OFF
+        Session.temporalEffect=if(settings.bfiEnabled && runtime.bfiRateAvailable())TemporalEffect.BFI else TemporalEffect.OFF
         Session.pattern=effectivePattern(settings,runtime.state.effectivePattern,runtime.foregroundPackage)
         val shader=settings.shaderFor(runtime.foregroundPackage)
         Session.shader=ShaderState(shader.id,shader.values)

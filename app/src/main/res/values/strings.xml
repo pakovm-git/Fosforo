@@ -109,6 +109,7 @@ Physical presentation: unmeasured</string>
   <string name="reason_notification">Enable app notifications and the Fósforo notification channel.</string>
   <string name="reason_usage">Usage access is missing or was revoked.</string>
   <string name="reason_low_rate">BFI requires a reported refresh rate of at least 100 Hz. Choose 120 Hz in device settings or request an available supported rate.</string>
+  <string name="bfi_paused_low_rate">BFI paused: display is at %1$s Hz; at least 100 Hz is required.</string>
   <string name="reason_no_display">The default display is unavailable.</string>
   <string name="reason_settings">Saved settings are loading, invalid or being saved.</string>
   <string name="reason_target">The requested refresh target is unavailable.</string>

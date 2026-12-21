@@ -11,6 +11,7 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.service.quicksettings.TileService
 import android.view.Display
+import android.widget.Toast
 import dev.pako.bfi.*
 import dev.pako.bfi.display.*
 import dev.pako.bfi.model.*
@@ -53,6 +54,7 @@ class BfiRuntime(private val context: Context, val main: Handler, val repository
     var foregroundPackage: String? = null
         private set
     private var startedElapsed=0L
+    private var lowRateNotice=false
     var controlsVisible=false
         private set
     private var userCommand=0L
@@ -83,6 +85,7 @@ class BfiRuntime(private val context: Context, val main: Handler, val repository
     fun elapsedSessionSeconds() = (SystemClock.elapsedRealtime()-startedElapsed).coerceAtLeast(0)/1000.0
     fun accepts(epoch: Epoch) = controller.accepts(epoch)
     fun display(): Display? = context.getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)
+    fun bfiRateAvailable()=display()?.refreshRate?.let{it.isFinite() && it>=100f}==true
     fun modes(): List<DisplayMode> = display()?.supportedModes?.map { DisplayMode(it.modeId,it.physicalWidth,it.physicalHeight,it.refreshRate.toDouble()) } ?: emptyList()
     fun resolved(s: BfiSettings): DisplayMode? = display()?.mode?.let { RefreshRequestResolver.resolve(modes(),it.physicalWidth,it.physicalHeight,s.refreshTarget) }
     fun awake() = context.getSystemService(PowerManager::class.java).isInteractive && !context.getSystemService(KeyguardManager::class.java).isKeyguardLocked
@@ -118,7 +121,7 @@ class BfiRuntime(private val context: Context, val main: Handler, val repository
         val display = display() ?: return Reason.NO_DISPLAY
         if (s.requestRefresh && resolved(s) == null) return Reason.TARGET_UNAVAILABLE
         val rate = if (s.requestRefresh && (!state.userEnabled || state.phase != Phase.RUNNING)) resolved(s)?.hz ?: 0.0 else display.refreshRate.toDouble()
-        if (!rate.isFinite() || (s.bfiEnabled && rate < 100.0)) return Reason.LOW_RATE
+        if (!rate.isFinite() || (!usesModernOutput && s.bfiEnabled && rate < 100.0)) return Reason.LOW_RATE
         return null
     }
     fun outputAccessProblem():Reason? = outputPermissionProblem(usesModernOutput,
@@ -127,6 +130,7 @@ class BfiRuntime(private val context: Context, val main: Handler, val repository
     fun start(mode: SessionMode = SessionMode.Continuous, consent:Intent?=null,deadline:Long?=null) {
         userCommand++
         if (state.userEnabled) return
+        lowRateNotice=false
         captureConsent=consent; crtNeedsRestart=false
         val s=repository.settings ?: BfiSettings()
         val problem=readiness() ?: if (!awake()) Reason.SLEEP else null
@@ -161,8 +165,17 @@ class BfiRuntime(private val context: Context, val main: Handler, val repository
     }
     fun reconcile(retry: Boolean = false) {
         if (!state.userEnabled) return
-        val eligibility=AppRuleResolver.resolveOutput(state.settings,foregroundPackage,controlsVisible,testing,usesModernOutput)
-        dispatch(controller.reconcile(awake(),readiness(state.settings,requireSaved=false),eligibility.pattern,eligibility.reason,retry))
+        val rateAvailable=bfiRateAvailable()
+        val eligibility=AppRuleResolver.resolveOutput(state.settings,foregroundPackage,controlsVisible,testing,usesModernOutput,
+            bfiAvailable=rateAvailable,crtAvailable=state.settings.crtEnabled && !crtNeedsRestart)
+        val awake=awake()
+        val problem=readiness(state.settings,requireSaved=false)
+        val lowRate=usesModernOutput && awake && problem==null && state.settings.bfiEnabled && !rateAvailable &&
+            (eligibility.pattern!=null || eligibility.reason==Reason.LOW_RATE)
+        if(lowRate && !lowRateNotice)Toast.makeText(context,context.getString(R.string.bfi_paused_low_rate,
+            UiText.decimal(display()?.refreshRate?.toDouble()?:0.0)),Toast.LENGTH_LONG).show()
+        lowRateNotice=lowRate
+        dispatch(controller.reconcile(awake,problem,eligibility.pattern,eligibility.reason,retry))
         service?.updateMonitoring()
     }
     fun firstFrame(epoch: Epoch) { dispatch(controller.firstFrame(epoch)) }

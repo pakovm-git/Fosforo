@@ -53,6 +53,19 @@ insert an extra phase step even without missed callbacks. Per-gap quantization
 retains skipped-frame advancement and ignores duplicate/backward targets without
 accumulating that frequency error.
 
+Test6 handles a reported refresh rate below the existing 100 Hz BFI minimum as
+a temporary BFI pause on modern output. A combined session keeps its projection,
+shader and epoch; a BFI-only session uses the existing suspended state unless a
+refresh request needs its transparent window to remain alive. Blackout stays off
+while that request is pending or overridden. A standard bottom toast explains
+the observed rate, and BFI resumes when a supported rate
+returns. App exclusions, timed deadlines, Stop and saved effect selections retain
+their existing meaning. This does not alter blackout presentation at 120 Hz or fix
+Dolphin's remaining compositor deadline misses. See TESTING.md for evidence and
+[native shader research](NATIVE-SHADER-RESEARCH.md) plus its
+[independent review](NATIVE-SHADER-RESEARCH-REVIEW.md) for the separate compatibility
+investigation; no shader compiler/backend migration is included.
+
 The debug application is Fósforo2 (`dev.pako.bfi.fosforo2`), installed separately
 from stable. See [test steps](TESTING.md#fósforo2-gpu-capture-test-build). Builds,
 unit tests and lint cannot establish physical panel timing or a speedup factor.

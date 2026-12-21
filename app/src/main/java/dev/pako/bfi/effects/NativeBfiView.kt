@@ -27,7 +27,7 @@ internal class NativeBfiView(context: Context, private val output: OverlayTextur
                 val timeline=data.preferredFrameTimeline
                 val target=timeline.expectedPresentationTimeNanos
                 output.expectedPresentationNanos=target
-                black=Session.bfi && Session.pattern.blackAt(clock!!.slot(target))
+                black=Session.bfi && output.engine.hz>=100 && Session.pattern.blackAt(clock!!.slot(target))
                 val control=checkNotNull(surface).also{check(it.isValid){"Blackout window lost"}}
                 val update=checkNotNull(transaction).setAlpha(control,if(black)1f else 0f)
                 // shortcut: private API on API33; use public setFrameTimeline when minSdk reaches 36.

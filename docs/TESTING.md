@@ -20,7 +20,7 @@ Device tests can alter preferences. Preserve and restore the user's current sett
 ## Fósforo2 GPU capture test build
 
 The debug APK is the separate **Fósforo2** app (`dev.pako.bfi.fosforo2`, version
-`1.0-gpu-test5`); its code namespace remains `dev.pako.bfi`. Install `fosforo2.apk`
+`1.0-gpu-test6`); its code namespace remains `dev.pako.bfi`. Install `fosforo2.apk`
 alongside stable Fósforo. Its settings, downloaded shaders, accessibility service,
 notification permission and capture consent are separate. Do not uninstall or
 clear stable Fósforo to install this test build.
@@ -168,6 +168,59 @@ It requires no skipped slots or repeated states in that sample, rejecting both
 the sustained buffer-starvation failure and the isolated clock slips in earlier
 captures. This is a software regression check, not an optical accuracy claim.
 Keep device CSVs and traces outside Git.
+
+### Test6: preserve shaders when an app selects 60 Hz
+
+The tester's failed Flycast game session stopped with `LOW_RATE`, not a crash or
+capture timeout. The Nova physically switched to 60 Hz. Enabling the existing
+maximum-refresh request did not prevent it; a temporary 120 Hz vote on both
+owned roots was visible in SurfaceFlinger, but adding a two-second settling
+period still ended at 60 Hz. Those unsuccessful experimental changes were
+removed. The original refresh-request preference was restored.
+
+Modern output now pauses BFI below its existing 100 Hz minimum without changing
+saved preferences. Combined output retains the shader, projection and capture
+session. BFI-only output without a refresh request suspends and resumes through
+the existing controller; its enabled intent and timed deadline survive. With a
+refresh request enabled, its transparent output remains alive to cast the
+configured window vote, including a start at 60 Hz. Blackout is still disabled
+until a supported rate returns. Android may continue to override that vote.
+A standard text toast reports
+the observed rate once per low-rate transition. No app is permanently classified
+as incompatible, and a return to a supported rate restores BFI. Invalid display
+rates, missing permissions and other readiness failures retain their checks;
+legacy output retains its low-rate stop.
+
+On the Nova, the original stop was reproduced again in Flycast's frontend before
+the fallback. With test6, a four-second 60 Hz sample had 242 clear blackout
+submissions and 237 shader draws; capture and session identity remained unchanged.
+The app-owned 1280x960 Newpixie buffer visibly contained the processed frontend
+and the explanation toast. The normal screenshot confirmed the toast at the
+bottom. This is a frontend regression check of the same low-rate trigger, not a
+new game-motion/input-latency result.
+
+A separate BFI-only session suspended at 60 Hz and later resumed in the same
+session at 120 Hz. Its resumed four-second sample contained 483 blackout
+submissions, 242 black. Do not assume a fixed 1.5-second app-switch settling
+time; wait for the observed rate to recover before judging resume. ADB Stop
+removed both windows and capture. Tests restored the original preferences
+byte-for-byte, kept stable Fósforo installed, and ended with effects stopped.
+The requested-rate BFI-only path was also checked at stable 60 Hz: its trusted
+windows remained attached and transparent, with no black submissions in the
+four-second sample. Mode changes can occur several seconds after an app switch;
+sample after observing the physical mode rather than after a fixed delay. A
+separate startup regression failed before preserving the window vote and passed
+after the correction.
+Assembly, lint, all 171 unit tests, APK signature and alignment passed.
+
+Dolphin's residual flashing remains unresolved. A later test5 eight-second
+combined-output trace had no skipped/repeated submission targets, yet its 959
+blackout states mapped to only 956 distinct actual compositor display frames.
+Two display frames contained multiple blackout changes (up to three). Earlier
+on-time classifications therefore did not establish one blackout state per
+physical refresh. Test6 changes low-rate fallback, not this 120 Hz presentation
+path. Optical phase, gameplay input latency and a fresh Dolphin game retest are
+still unmeasured for test6.
 
 ## 0.7.0 integration
 
