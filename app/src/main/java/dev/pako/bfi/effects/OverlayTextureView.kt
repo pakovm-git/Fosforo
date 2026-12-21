@@ -6,6 +6,7 @@ import android.opengl.EGL14
 import android.opengl.EGLConfig
 import android.opengl.EGLContext
 import android.opengl.EGLDisplay
+import android.opengl.EGLExt
 import android.opengl.EGLSurface
 import android.os.Handler
 import android.os.HandlerThread
@@ -18,12 +19,14 @@ class OverlayTextureView(context: Context, val engine: EffectRenderer, private v
     private val gl=Handler(thread.looper)
     private val requests=RenderRequests()
     internal val cadence=RenderCadence()
+    @Volatile internal var expectedPresentationNanos=0L
     @Volatile private var closing=false
     private var eglDisplay: EGLDisplay?=null
     private var eglContext: EGLContext?=null
     private var eglSurface: EGLSurface?=null
     private var output: Surface?=null
     private var ownedTexture: SurfaceTexture?=null
+    private var presentationTimeSupported=false
     init {
         isOpaque=false;isClickable=false;isFocusable=false;surfaceTextureListener=this
         engine.renderRequested={requestRender(System.nanoTime())}
@@ -48,6 +51,7 @@ class OverlayTextureView(context: Context, val engine: EffectRenderer, private v
                 val s=EGL14.eglCreateWindowSurface(d,configs[0],output,intArrayOf(EGL14.EGL_NONE),0)
                 check(s!=EGL14.EGL_NO_SURFACE){"EGL surface failed"};eglSurface=s
                 check(EGL14.eglMakeCurrent(d,s,s,c)){"EGL makeCurrent failed"}
+                presentationTimeSupported=EGL14.eglQueryString(d,EGL14.EGL_EXTENSIONS)?.split(' ')?.contains("EGL_ANDROID_presentation_time")==true
                 engine.onSurfaceCreated(null,null);engine.onSurfaceChanged(null,width,height)
                 draw()
             } catch(e: Exception) { engine.reportFailure("Output setup failed: ${e.message}") }
@@ -66,6 +70,12 @@ class OverlayTextureView(context: Context, val engine: EffectRenderer, private v
         try {
             val consumed=engine.now;val began=System.nanoTime()
             engine.onDrawFrame(null)
+            if(presentationTimeSupported && engine.phase=="crt") {
+                // TextureView schedules display; avoid a second vendor pacing wait on automatic timestamps.
+                val target=nextOutputPresentation(expectedPresentationNanos,System.nanoTime(),(1e9/engine.hz).toLong().coerceAtLeast(1))
+                check(EGLExt.eglPresentationTimeANDROID(d,s,target)){"Output presentation time failed"}
+                engine.presentationTarget=target
+            }
             check(EGL14.eglSwapBuffers(d,s)){"Output swap failed"}
             engine.onFrameSubmitted()
             cadence.record(requestedFrame,consumed,requestedAt,began,System.nanoTime(),engine.lastBlack,engine.presentationTarget)

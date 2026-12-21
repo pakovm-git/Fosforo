@@ -20,7 +20,7 @@ Device tests can alter preferences. Preserve and restore the user's current sett
 ## Fósforo2 GPU capture test build
 
 The debug APK is the separate **Fósforo2** app (`dev.pako.bfi.fosforo2`, version
-`1.0-gpu-test2`); its code namespace remains `dev.pako.bfi`. Install `fosforo2.apk`
+`1.0-gpu-test3`); its code namespace remains `dev.pako.bfi`. Install `fosforo2.apk`
 alongside stable Fósforo. Its settings, downloaded shaders, accessibility service,
 notification permission and capture consent are separate. Do not uninstall or
 clear stable Fósforo to install this test build.
@@ -57,8 +57,24 @@ Stop. The benefit in button-to-screen latency still needs a device comparison.
 The second build passed assembly, lint and all 159 unit tests in `android-dev`.
 APK signature/alignment checks passed. It was installed over the first test build
 on the Nova with effects stopped; its preferences were byte-for-byte unchanged
-and stable Fósforo remained installed. The new scheduling behavior and perceived
-latency improvement have not yet been verified in a running capture session.
+and stable Fósforo remained installed.
+
+A later running test2 session used Newpixie CRT with BFI off. Request-to-draw
+medians were about 0.01 ms with no coalesced requests; draw plus swap medians
+varied between about 0.8 ms and 17.2 ms across short windows. Flycast remained
+near 29.98 FPS. A six-second graphics trace localized the long waits to
+`eglSwapBuffers` / output `queueBuffer` (about 15.7 ms mean per swap in that
+trace). Native off-CPU sampling identified `penguinQueueBuffer` in the Nova's
+system `libpenguin_impl.so` calling `usleep`, accounting for about 42% of the
+shader thread's sampled wall time. Vendor frame pacing was enabled; no system
+properties were changed. These observations locate a submission wait, not total
+controller-to-panel latency. Raw traces and system binaries remain outside Git.
+
+`1.0-gpu-test3` sets an explicit upcoming CRT presentation timestamp to target
+that firmware pacing path. It passed assembly, lint and all 163 unit tests. Check
+the same Flycast scene, measure submission waits again, and compare response.
+Combined CRT/BFI timing and controller-to-panel latency remain unverified for
+this build.
 
 ## 0.7.0 integration
 

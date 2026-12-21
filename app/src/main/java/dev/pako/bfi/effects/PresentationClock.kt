@@ -10,3 +10,9 @@ internal class PresentationClock(private val periodNanos: Double) {
         return ((targetNanos - start) / periodNanos).roundToLong().coerceAtLeast(0)
     }
 }
+
+internal fun nextOutputPresentation(expected:Long,now:Long,period:Long):Long {
+    require(period>0)
+    if(expected<=0)return now+period
+    return if(expected>now)expected else expected+((now-expected)/period+1)*period
+}

@@ -22,4 +22,18 @@ class PresentationClockTest {
             assertThrows(IllegalArgumentException::class.java) { PresentationClock(it) }
         }
     }
+    @Test fun outputKeepsAnUpcomingDisplayTime() {
+        assertEquals(1100L,nextOutputPresentation(1100,1050,100))
+    }
+    @Test fun outputAdvancesExpiredDisplayTimesByWholePeriods() {
+        assertEquals(1100L,nextOutputPresentation(1000,1000,100))
+        assertEquals(1400L,nextOutputPresentation(1000,1350,100))
+    }
+    @Test fun outputWithoutADisplayCallbackUsesOnePeriodAhead() {
+        assertEquals(1150L,nextOutputPresentation(0,1050,100))
+    }
+    @Test fun outputRejectsAnInvalidPeriod() {
+        assertThrows(IllegalArgumentException::class.java){nextOutputPresentation(1000,1050,0)}
+        assertThrows(IllegalArgumentException::class.java){nextOutputPresentation(1000,1050,-1)}
+    }
 }

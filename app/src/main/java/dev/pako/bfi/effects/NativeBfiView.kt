@@ -21,6 +21,7 @@ internal class NativeBfiView(context: Context, private val output: OverlayTextur
             if (!running) return
             if(clockHz!=output.engine.hz){clockHz=output.engine.hz;clock=PresentationClock(1e9/clockHz)}
             targetNanos = data.preferredFrameTimeline.expectedPresentationTimeNanos
+            output.expectedPresentationNanos=targetNanos
             val slot = clock!!.slot(targetNanos)
             val blackout = Session.bfi
             val nextEnabled = blackout
