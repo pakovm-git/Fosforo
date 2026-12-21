@@ -29,8 +29,9 @@ with `EGL_ANDROID_presentation_time`. Expired callback targets advance by whole
 display periods; before the first callback the target is one period ahead.
 Devices without the extension retain their previous submission path. The native
 blackout clock, capture consent, exclusion and trusted window are unchanged.
-This targets an observed Nova firmware frame-pacing sleep during buffer queuing;
-its effect on device response still needs a running-session comparison. The API
+This targets an observed Nova firmware frame-pacing sleep during buffer queuing.
+A later running test3 trace confirmed short swaps; the tester reported nearly
+instant response. See TESTING.md for shader differences and timing limits. The API
 uses the monotonic clock described in the [EGL extension specification](https://registry.khronos.org/EGL/extensions/ANDROID/EGL_ANDROID_presentation_time.txt).
 
 The debug application is Fósforo2 (`dev.pako.bfi.fosforo2`), installed separately

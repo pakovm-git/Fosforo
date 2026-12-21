@@ -76,6 +76,34 @@ the same Flycast scene, measure submission waits again, and compare response.
 Combined CRT/BFI timing and controller-to-panel latency remain unverified for
 this build.
 
+Test3 was subsequently installed with effects stopped. Preferences were
+byte-for-byte unchanged, stable Fósforo remained installed, and accessibility
+reconnected. The tester then reported almost instant response. This running
+session used **Lottes with BFI off**, whereas the preceding test2 trace used
+Newpixie; it is not a controlled same-shader speedup comparison.
+
+Three five-second test3 windows contained 452 draws, with median draw plus swap
+times around 0.98–1.03 ms and no draws over 8 ms. A separate six-second graphics
+trace contained 239 shader swaps: mean 0.355 ms, maximum 0.706 ms. The main
+display callback cadence was approximately 120 Hz. Buffer queue counter pairs
+in that trace measured these handoff intervals:
+
+| Interval | Median | 95th percentile |
+| --- | ---: | ---: |
+| Captured buffer queued to shader acquisition | 0.245 ms | 0.507 ms |
+| Shader acquisition to output buffer queued | 0.722 ms | 0.981 ms |
+| Output buffer queued to TextureView acquisition | 3.763 ms | 5.101 ms |
+
+These are software handoffs, not full GPU execution times or physical input
+latency. They exclude the source app's input/rendering and subsequent panel
+presentation. The largest measured remaining interval is the TextureView
+handoff. Android's [surface architecture](https://source.android.com/docs/core/graphics/arch-sv-glsv)
+describes the extra composition step that a separate SurfaceView can avoid;
+this app's earlier Nova SurfaceView path blocked input. Any alternative output
+must first preserve trusted input, capture exclusion, native blackout timing and
+Stop/lock lifecycle behavior. This profiling pass changed no app code or device
+settings; test3 remains the installed build.
+
 ## 0.7.0 integration
 
 Run all existing tests plus the ported clock, Slang conversion/import, capture gate, dimensions, pixel packing and settings-migration tests. The debug-only InspectOutputReceiver requires Android DUMP permission and samples only this app's output TextureView; it is absent from release builds. Output is intentionally excluded from normal screenshots while CRT is active, so a normal screenshot alone cannot establish shader operation.
