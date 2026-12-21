@@ -10,7 +10,6 @@ import android.view.Surface
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicReference
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 import kotlin.math.*
@@ -34,15 +33,10 @@ class EffectRenderer(
     private val inputReady: (Surface) -> Unit = {},
     private val sample: (Boolean, Int?) -> Unit = { _, _ -> },
     private val failure: (String) -> Unit = {},
-    private val externalFrames: Boolean = false,
-    private val processed: (Double) -> Unit = {},
+    private val frameAvailable: (Long) -> Unit = {},
+    private val processed: () -> Unit = {},
 ) : GLSurfaceView.Renderer {
-    private data class Frame(val data:ByteBuffer,val width:Int,val height:Int)
-    private val submitted=AtomicReference<Frame?>(null)
-    private var resultPixels:ByteBuffer?=null
-    private var processedFrames=0
-    private var measuredDelta=0.0
-    fun submitFrame(data:ByteBuffer,width:Int,height:Int){submitted.set(Frame(data,width,height))}
+    private var processedFrame=false
     @Volatile var phase = "baseline" // baseline is transparent; probe, shader and bfi are output modes.
     @Volatile var diagnosticMarkers = false
     var presentationSlot = -1L
@@ -86,10 +80,10 @@ class EffectRenderer(
             copy = program(VERTEX, FRAGMENT)
             oesCopy = program(VERTEX_OES, FRAGMENT_OES)
             started = System.nanoTime(); measureStart = started
-            if (!preview && !externalFrames) {
+            if (!preview) {
                 externalTex = texture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES)
                 input = android.graphics.SurfaceTexture(externalTex).also { st ->
-                    st.setOnFrameAvailableListener { pending.set(true) }
+                    st.setOnFrameAvailableListener { if(pending.compareAndSet(false,true))frameAvailable(System.nanoTime()) }
                     inputSurface = Surface(st)
                 }
             }
@@ -104,26 +98,23 @@ class EffectRenderer(
         android.util.Log.i("ShaderGPU","Render dimensions: source=${sourceW}x$sourceH viewport=${processW}x$processH output=${outputW}x$outputH preview=$preview")
         destroyTargets()
         sourceTex = texture(GL_TEXTURE_2D); sourceFbo = target(sourceTex, sourceW, sourceH)
-        pixels = if(!preview && !externalFrames)ByteBuffer.allocateDirect(sourceW * sourceH * 4) else null
-        resultPixels=null
+        pixels = if(!preview && phase=="probe")ByteBuffer.allocateDirect(sourceW * sourceH * 4) else null
         input?.setDefaultBufferSize(sourceW, sourceH)
         if (!preview) inputSurface?.let(inputReady)
     }
     override fun onDrawFrame(gl: GL10?) {
+        processedFrame=false
         if (broken) return
-        try { draw() } catch (e: Exception) { fail("Renderer stopped: ${e.message}") }
+        try { processedFrame=draw() } catch (e: Exception) { fail("Renderer stopped: ${e.message}") }
     }
-    private fun draw() {
+    fun onFrameSubmitted() {
+        if(!broken && processedFrame){processedFrame=false;processed()}
+    }
+    private fun draw():Boolean {
         val tick = now.takeIf { it > 0 } ?: System.nanoTime()
-        val frame=if(externalFrames)submitted.getAndSet(null) else null
-        val fresh = if (preview) tick - lastScene > 33_000_000 else if(externalFrames)frame!=null else pending.getAndSet(false)
+        val fresh = if (preview) tick - lastScene > 33_000_000 else pending.getAndSet(false)
         if (fresh) {
-            if (preview) {uploadScene(tick);lastScene=tick} else if(externalFrames) {
-                check(frame!!.width==sourceW && frame.height==sourceH){"Capture dimensions changed"}
-                glBindTexture(GL_TEXTURE_2D,sourceTex)
-                glTexSubImage2D(GL_TEXTURE_2D,0,0,0,sourceW,sourceH,GL_RGBA,GL_UNSIGNED_BYTE,frame.data)
-                lastCaptureAt=System.nanoTime()
-            } else {
+            if (preview) {uploadScene(tick);lastScene=tick} else {
                 input!!.updateTexImage(); input!!.getTransformMatrix(transform)
                 glBindFramebuffer(GL_FRAMEBUFFER, sourceFbo); glViewport(0,0,sourceW,sourceH)
                 drawTexture(oesCopy, externalTex, GLES11Ext.GL_TEXTURE_EXTERNAL_OES, transform)
@@ -142,7 +133,7 @@ class EffectRenderer(
         val selection=Session.shader
         val renderKey=selection
         val changed=appliedState!=selection
-        if (haveFrame && (fresh || changed || (!externalFrames && tick-lastEffect>33_000_000)) && (preview || phase=="shader" || phase=="crt")) {
+        if (haveFrame && needsShaderFrame(fresh,changed,if(preview)"preview" else phase,tick-lastEffect) && (preview || phase=="shader" || phase=="crt")) {
             try {
                 if(rejectedRender!=renderKey) {
                     if(pipeline?.definition?.choice?.id!=selection.id) {
@@ -159,21 +150,6 @@ class EffectRenderer(
             }
             appliedState=selection
             lastEffect = tick
-            if(externalFrames && fresh) {
-                // Full-frame readback is a diagnostic, not part of ordinary native-resolution rendering.
-                if(diagnosticMarkers && processedFrames++%30==0) {
-                    val out=resultPixels?:ByteBuffer.allocateDirect(processW*processH*4).also{resultPixels=it};out.clear()
-                    glReadPixels(0,0,processW,processH,GL_RGBA,GL_UNSIGNED_BYTE,out)
-                    var difference=0L
-                    for(y in 0..7)for(x in 0..7) {
-                        val sx=((x+.5)*sourceW/8).toInt();val sy=((y+.5)*sourceH/8).toInt()
-                        val dx=((x+.5)*processW/8).toInt();val dy=((y+.5)*processH/8).toInt()
-                        for(c in 0..2)difference+=abs((out.get((dy*processW+dx)*4+c).toInt() and 255)-(frame!!.data.get((sy*sourceW+sx)*4+c).toInt() and 255))
-                    }
-                    measuredDelta=difference/192.0
-                }
-                processed(measuredDelta)
-            }
         }
         glBindFramebuffer(GL_FRAMEBUFFER,0); glViewport(0,0,outputW,outputH)
         glDisable(GL_SCISSOR_TEST)
@@ -181,10 +157,10 @@ class EffectRenderer(
         lastBlack=isBlack
         if (phase == "bfi" || phase == "baseline") {
             glClearColor(0f,0f,0f,if (phase == "bfi" && isBlack) 1f else 0f); glClear(GL_COLOR_BUFFER_BIT)
-            return
+            return false
         }
         glClearColor(0f,0f,0f,1f); glClear(GL_COLOR_BUFFER_BIT)
-        if (!haveFrame) return
+        if (!haveFrame) return false
         if (preview) {
             // Matching unfiltered/filtered halves of one animation, with no capture dependency.
             glViewport(0,0,outputW/2,outputH); drawTexture(copy,sourceTex,GL_TEXTURE_2D)
@@ -210,6 +186,7 @@ class EffectRenderer(
                 glDisable(GL_SCISSOR_TEST)
             }
         }
+        return !preview && fresh && (phase=="crt" || phase=="shader")
     }
     private fun uploadScene(tick: Long) {
         val c = Canvas(bitmap); c.save(); c.translate(0f,360f); c.scale(1f,-1f)
@@ -264,7 +241,7 @@ class EffectRenderer(
         glDeleteTextures(1,intArrayOf(sourceTex),0); glDeleteFramebuffers(1,intArrayOf(sourceFbo),0)
     }
     fun release() {
-        submitted.set(null);resultPixels=null
+        pending.set(false)
         input?.setOnFrameAvailableListener(null); inputSurface?.release(); input?.release(); input=null
         destroyTargets(); glDeleteTextures(1,intArrayOf(externalTex),0)
         for(p in intArrayOf(copy,oesCopy)) if(p!=0) glDeleteProgram(p)

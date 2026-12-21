@@ -17,6 +17,31 @@ The original development device was a Retroid Pocket Nova on Android 13 with a r
 
 Device tests can alter preferences. Preserve and restore the user's current settings, themes and display configuration. Do not publish raw device logs or screenshots containing personal information.
 
+## Fósforo2 GPU capture test build
+
+The debug APK is the separate **Fósforo2** app (`dev.pako.bfi.fosforo2`, version
+`1.0-gpu-test`); its code namespace remains `dev.pako.bfi`. Install `fosforo2.apk`
+alongside stable Fósforo. Its settings, downloaded shaders, accessibility service,
+notification permission and capture consent are separate. Do not uninstall or
+clear stable Fósforo to install this test build.
+
+Stop stable Fósforo effects before testing so the two overlays cannot interfere.
+Grant access to **Fósforo2**, then compare BFI-only, CRT-only and combined output
+with the same display mode, shader, pattern and moving game scene. Check touch and
+controller response, occasional flashes, notification Stop, scope pause/resume,
+lock/unlock and restart after Stop. Run only one app's effects at a time; stop
+Fósforo2 before returning to stable. Preserve both apps' existing settings.
+Record software timings and device observations separately; this build alone does
+not establish a performance multiplier or physical BFI accuracy.
+
+Build verification on 21 December 2026 used the existing `android-dev` Fedora 44
+container, its OpenJDK 25.0.4.1 and SDK platform 36 / Build Tools 36.0.0, with the
+repository-pinned Gradle 9.3.1 wrapper. `./gradlew --no-daemon testDebugUnitTest
+assembleDebug lintDebug` passed: 157 tests, zero failures or skips, APK assembly
+and lint successful. The static-live-capture regression test failed before the
+render policy fix and passed afterward. No device installation, sustained game
+benchmark or optical timing measurement was performed for this build.
+
 ## 0.7.0 integration
 
 Run all existing tests plus the ported clock, Slang conversion/import, capture gate, dimensions, pixel packing and settings-migration tests. The debug-only InspectOutputReceiver requires Android DUMP permission and samples only this app's output TextureView; it is absent from release builds. Output is intentionally excluded from normal screenshots while CRT is active, so a normal screenshot alone cannot establish shader operation.

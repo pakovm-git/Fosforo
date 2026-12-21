@@ -11,6 +11,12 @@ android {
         versionCode = 17
         versionName = "1.0"
     }
+    buildTypes {
+        debug {
+            applicationIdSuffix = ".fosforo2"
+            versionNameSuffix = "-gpu-test"
+        }
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

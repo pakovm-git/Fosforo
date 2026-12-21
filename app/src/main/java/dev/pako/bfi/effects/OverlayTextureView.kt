@@ -63,6 +63,7 @@ class OverlayTextureView(context: Context, val engine: EffectRenderer, private v
             val consumed=engine.now;val began=System.nanoTime()
             engine.onDrawFrame(null)
             check(EGL14.eglSwapBuffers(d,s)){"Output swap failed"}
+            engine.onFrameSubmitted()
             cadence.record(requestedFrame,consumed,requestedAt,began,System.nanoTime(),engine.lastBlack,engine.presentationTarget)
         } catch(e: Exception){engine.reportFailure("Output stopped: ${e.message}")}
     }

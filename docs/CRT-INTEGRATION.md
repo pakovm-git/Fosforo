@@ -1,5 +1,25 @@
 # BFI 0.7.0 integration checkpoint
 
+## Fósforo2 GPU capture experiment (21 December 2026)
+
+The test branch replaces the ImageReader/CPU upload described in the original
+checkpoint below with MediaProjection output into the renderer's SurfaceTexture.
+`updateTexImage` and its transform matrix feed an external-texture GPU copy into
+the existing multipass shader pipeline. The trusted TextureView output, capture
+exclusion, native BFI clock and capture consent remain in place.
+
+Input readiness is asynchronous and scoped to the current capture gate, as are
+arrival, completion and failure callbacks. One VirtualDisplay is retained across
+scope pauses; a late readiness callback cannot resume a paused capture. Stop and
+lock stop the old gate before releasing the display/projection, then the renderer
+releases its own input Surface. First-frame readiness follows a successful EGL
+buffer submission. Static capture retains the previous processed texture while
+BFI continues; changing shader parameters still rerenders it.
+
+The debug application is Fósforo2 (`dev.pako.bfi.fosforo2`), installed separately
+from stable. See [test steps](TESTING.md#fósforo2-gpu-capture-test-build). Builds,
+unit tests and lint cannot establish physical panel timing or a speedup factor.
+
 The app remains `dev.pako.bfi` and updates the existing installation without clearing preferences. This checkout is `outputs/bfi-main`; `outputs/android-bfi` and the private `outputs/android-shader` prototype are preserved. The upstream starting commit is `9e77e4a`.
 
 ## Accepted scope
