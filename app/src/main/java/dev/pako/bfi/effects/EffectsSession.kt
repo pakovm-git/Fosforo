@@ -44,6 +44,7 @@ class EffectsSession(private val context:Context,private val runtime:BfiRuntime,
         val shader=settings.shaderFor(runtime.foregroundPackage)
         Session.shader=ShaderState(shader.id,shader.values)
         engine?.hz=runtime.display()?.refreshRate?.toDouble()?:60.0
+        engine?.renderRequested?.invoke()
     }
     fun render(next:Epoch) {
         if(closed || !runtime.accepts(next))return

@@ -37,6 +37,7 @@ class EffectRenderer(
     private val processed: () -> Unit = {},
 ) : GLSurfaceView.Renderer {
     private var processedFrame=false
+    @Volatile var renderRequested:()->Unit = {}
     @Volatile var phase = "baseline" // baseline is transparent; probe, shader and bfi are output modes.
     @Volatile var diagnosticMarkers = false
     var presentationSlot = -1L
@@ -83,7 +84,12 @@ class EffectRenderer(
             if (!preview) {
                 externalTex = texture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES)
                 input = android.graphics.SurfaceTexture(externalTex).also { st ->
-                    st.setOnFrameAvailableListener { if(pending.compareAndSet(false,true))frameAvailable(System.nanoTime()) }
+                    st.setOnFrameAvailableListener {
+                        if(pending.compareAndSet(false,true)){
+                            frameAvailable(System.nanoTime())
+                            renderRequested()
+                        }
+                    }
                     inputSurface = Surface(st)
                 }
             }

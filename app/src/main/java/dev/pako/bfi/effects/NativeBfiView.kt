@@ -25,7 +25,7 @@ internal class NativeBfiView(context: Context, private val output: OverlayTextur
             val blackout = Session.bfi
             val nextEnabled = blackout
             black = blackout && Session.pattern.blackAt(slot)
-            output.requestRender(data.frameTimeNanos,targetNanos,slot)
+            if(output.engine.phase!="crt")output.requestRender(data.frameTimeNanos,targetNanos,slot)
             if (enabled || nextEnabled) invalidate()
             enabled = nextEnabled
             choreographer.postVsyncCallback(this)

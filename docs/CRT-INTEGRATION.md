@@ -16,6 +16,14 @@ releases its own input Surface. First-frame readiness follows a successful EGL
 buffer submission. Static capture retains the previous processed texture while
 BFI continues; changing shader parameters still rerenders it.
 
+The second test build renders CRT on capture-frame arrival instead of waiting
+for the native blackout clock to request a draw. Shader setting changes also
+request a draw, including on static screens. Pending draws retain the newest
+frame/timing request while keeping at most one draw queued behind the active
+draw. The native BFI clock still computes and invalidates blackout slots on
+vsync independently of CRT rendering. This removes an avoidable scheduling wait;
+it does not remove MediaProjection or TextureView composition latency.
+
 The debug application is Fósforo2 (`dev.pako.bfi.fosforo2`), installed separately
 from stable. See [test steps](TESTING.md#fósforo2-gpu-capture-test-build). Builds,
 unit tests and lint cannot establish physical panel timing or a speedup factor.

@@ -11,13 +11,12 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.view.Surface
 import android.view.TextureView
-import java.util.concurrent.atomic.AtomicBoolean
 
 /** Render inside the trusted accessibility window; SurfaceView adds an untrusted input-occluding layer on the Nova. */
 class OverlayTextureView(context: Context, val engine: EffectRenderer, private val ready:(OverlayTextureView)->Unit={}) : TextureView(context), TextureView.SurfaceTextureListener {
     private val thread=HandlerThread("Shader output").apply{start()}
     private val gl=Handler(thread.looper)
-    private val renderQueued=AtomicBoolean(false)
+    private val requests=RenderRequests()
     internal val cadence=RenderCadence()
     @Volatile private var closing=false
     private var eglDisplay: EGLDisplay?=null
@@ -25,7 +24,10 @@ class OverlayTextureView(context: Context, val engine: EffectRenderer, private v
     private var eglSurface: EGLSurface?=null
     private var output: Surface?=null
     private var ownedTexture: SurfaceTexture?=null
-    init { isOpaque=false;isClickable=false;isFocusable=false;surfaceTextureListener=this }
+    init {
+        isOpaque=false;isClickable=false;isFocusable=false;surfaceTextureListener=this
+        engine.renderRequested={requestRender(System.nanoTime())}
+    }
     override fun onSurfaceTextureAvailable(texture: SurfaceTexture,width: Int,height: Int) {
         ownedTexture=texture
         try { ready(this) }
@@ -52,10 +54,12 @@ class OverlayTextureView(context: Context, val engine: EffectRenderer, private v
         }
     }
     fun requestRender(frame:Long=engine.now,presentation:Long=0,slot:Long=-1) {
-        val request=System.nanoTime()
         if(closing)return
-        if(!renderQueued.compareAndSet(false,true)){cadence.dropped();return}
-        gl.post { renderQueued.set(false);if(!closing){engine.now=frame;engine.presentationSlot=slot;engine.presentationTarget=presentation;draw(frame,request)} }
+        if(!requests.offer(RenderRequest(frame,presentation,slot,System.nanoTime()))){cadence.dropped();return}
+        gl.post {
+            val request=requests.take()?:return@post
+            if(!closing){engine.now=request.frame;engine.presentationSlot=request.slot;engine.presentationTarget=request.presentation;draw(request.frame,request.requestedAt)}
+        }
     }
     private fun draw(requestedFrame:Long=0,requestedAt:Long=0) {
         val d=eglDisplay?:return;val s=eglSurface?:return
@@ -75,6 +79,7 @@ class OverlayTextureView(context: Context, val engine: EffectRenderer, private v
     fun close() {
         if(closing)return
         closing=true
+        engine.renderRequested={}
         gl.post {
             try { if(eglContext!=null)engine.release() }
             finally {

@@ -20,7 +20,7 @@ Device tests can alter preferences. Preserve and restore the user's current sett
 ## Fósforo2 GPU capture test build
 
 The debug APK is the separate **Fósforo2** app (`dev.pako.bfi.fosforo2`, version
-`1.0-gpu-test`); its code namespace remains `dev.pako.bfi`. Install `fosforo2.apk`
+`1.0-gpu-test2`); its code namespace remains `dev.pako.bfi`. Install `fosforo2.apk`
 alongside stable Fósforo. Its settings, downloaded shaders, accessibility service,
 notification permission and capture consent are separate. Do not uninstall or
 clear stable Fósforo to install this test build.
@@ -41,6 +41,24 @@ assembleDebug lintDebug` passed: 157 tests, zero failures or skips, APK assembly
 and lint successful. The static-live-capture regression test failed before the
 render policy fix and passed afterward. No device installation, sustained game
 benchmark or optical timing measurement was performed for this build.
+
+During a later Nova/Flycast check, the first GPU test build remained RUNNING with
+Newpixie CRT and BFI off. Short game-surface presentation samples were about
+29.97 FPS with effects and 29.98 FPS without; the tester reported immediate
+response with effects off. This identifies added effects-path response delay,
+not an optical latency measurement or a demonstrated game FPS regression.
+
+`1.0-gpu-test2` renders on capture arrival and coalesces queued requests to the
+newest frame. Its request-queue regression tests fail with the previous policy
+that retained the first request. Check response in the same game/scene, static
+capture with a shader-parameter edit, combined CRT/BFI, scope pause/resume and
+Stop. The benefit in button-to-screen latency still needs a device comparison.
+
+The second build passed assembly, lint and all 159 unit tests in `android-dev`.
+APK signature/alignment checks passed. It was installed over the first test build
+on the Nova with effects stopped; its preferences were byte-for-byte unchanged
+and stable Fósforo remained installed. The new scheduling behavior and perceived
+latency improvement have not yet been verified in a running capture session.
 
 ## 0.7.0 integration
 
