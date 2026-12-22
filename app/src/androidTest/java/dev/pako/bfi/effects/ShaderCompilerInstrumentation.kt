@@ -1,0 +1,119 @@
+package dev.pako.bfi.effects
+
+import android.app.Instrumentation
+import android.app.Activity
+import android.opengl.EGL14.*
+import android.opengl.GLES30.*
+import android.os.Bundle
+import java.nio.ByteBuffer
+
+/** Framework-only device checks: real JNI compiler, driver reflection and rendered pixels. */
+class ShaderCompilerInstrumentation:Instrumentation() {
+    override fun onCreate(arguments:Bundle?) { super.onCreate(arguments);start() }
+    override fun onStart() {
+        val result=Bundle()
+        try {
+            runChecks()
+            result.putString("stream","Native compiler, block-layout pixels, diagnostics and bundled shaders passed.\n")
+            finish(Activity.RESULT_OK,result)
+        }catch(error:Throwable) {
+            result.putString("stream","FAILED: ${error.stackTraceToString()}\n")
+            finish(Activity.RESULT_CANCELED,result)
+        }
+    }
+    private fun runChecks() {
+        try {RetroArchCompiler.compile("#version 450\nvoid main(){ invalid syntax; }",false);error("Invalid shader accepted")}
+        catch(expected:IllegalArgumentException){check(!expected.message.isNullOrBlank())}
+        for(field in listOf("float values[2];", "struct Item { float gain; };")) {
+            val declaration=if(field.startsWith("struct")) "struct Item { float gain; };\nlayout(std140,set=0,binding=0) uniform UBO {Item values[2];} global;"
+                else "layout(std140,set=0,binding=0) uniform UBO {$field} global;"
+            val value=if(field.startsWith("struct")) "global.values[1].gain" else "global.values[1]"
+            try {
+                RetroArchCompiler.compile("#version 450\n$declaration\nlayout(location=0) out vec4 color;\nvoid main(){color=vec4($value);}",false)
+                error("Unsupported active aggregate accepted")
+            }catch(expected:IllegalArgumentException){check(expected.message.orEmpty().contains("Unsupported active uniform array or struct"))}
+        }
+        val display=eglGetDisplay(EGL_DEFAULT_DISPLAY)
+        check(eglInitialize(display,IntArray(2),0,IntArray(2),0))
+        val configs=arrayOfNulls<android.opengl.EGLConfig>(1);val count=IntArray(1)
+        check(eglChooseConfig(display,intArrayOf(EGL_RENDERABLE_TYPE,0x40,EGL_SURFACE_TYPE,EGL_PBUFFER_BIT,EGL_RED_SIZE,8,EGL_GREEN_SIZE,8,EGL_BLUE_SIZE,8,EGL_NONE),0,configs,0,1,count,0) && count[0]>0)
+        val context=eglCreateContext(display,configs[0],EGL_NO_CONTEXT,intArrayOf(EGL_CONTEXT_CLIENT_VERSION,3,EGL_NONE),0)
+        val surface=eglCreatePbufferSurface(display,configs[0],intArrayOf(EGL_WIDTH,4,EGL_HEIGHT,4,EGL_NONE),0)
+        check(eglMakeCurrent(display,surface,surface,context))
+        val texture=IntArray(1);glGenTextures(1,texture,0)
+        try {
+            glBindTexture(GL_TEXTURE_2D,texture[0]);glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,4,4,0,GL_RGBA,GL_UNSIGNED_BYTE,null)
+            val source="""
+                #version 450
+                layout(std140,set=0,binding=0) uniform UBO {
+                    mat4 MVP;
+                    vec4 SourceSize;
+                    uint FrameCount;
+                    vec4 OutputSize;
+                    float filter;
+                    float unusedWithoutParameter;
+                    float unusedArray[2];
+                } global;
+                layout(push_constant) uniform Push {
+                    float sample;
+                    vec4 FinalViewportSize;
+                    int FrameDirection;
+                } params;
+                float initialized=
+                    global.filter * params.sample;
+                #pragma stage vertex
+                layout(location=0) in vec4 Position;
+                layout(location=0) out vec2 vertexUV;
+                #pragma stage fragment
+                layout(location=0) in vec2 fragmentUV;
+                layout(location=0) out vec4 FragColor;
+                const vec3 delta[2][2]={{vec3(0),vec3(1,2,3)},{vec3(1),vec3(0)}};
+                #pragma stage vertex
+                void main(){gl_Position=global.MVP*Position;vertexUV=Position.xy*0.5+0.5;}
+                #pragma stage fragment
+                void main(){
+                    float phase=mod(global.FrameCount,3.0);
+                    FragColor=vec4(initialized.xxx * delta[0][1],1.0);
+                    if(abs(fragmentUV.x-0.625)>0.001 || phase!=1.0 || params.FrameDirection<0.5 || global.SourceSize.x!=4.0 ||
+                        global.OutputSize.y!=4.0 || params.FinalViewportSize.z!=0.25)
+                        FragColor=vec4(0.0);
+                }
+            """.trimIndent()
+            val choice=ShaderChoice("native_test","Native layout test","test.slang")
+            val definition=ShaderDefinition(choice,listOf(ShaderPass("test.slang",source)),emptyList(),mapOf("filter" to "0.5","sample" to "0.5"),emptyList())
+            val pipeline=ShaderPipeline(targetContext,definition,4,4,4,4)
+            try {
+                pipeline.render(texture[0],7,ShaderState(choice.id,emptyMap()))
+                val pixel=ByteBuffer.allocateDirect(4)
+                glReadPixels(2,2,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel)
+                check(glGetError()==GL_NO_ERROR)
+                val expected=intArrayOf(64,128,191,255)
+                repeat(4){val value=pixel.get(it).toInt() and 255;check(kotlin.math.abs(value-expected[it])<=1){"Channel $it: $value, expected ${expected[it]}"}}
+            }finally{pipeline.release()}
+            val collision="""
+                #version 450
+                #pragma stage vertex
+                layout(location=0) in vec4 Position;
+                layout(set=0,binding=1) uniform sampler2D sample;
+                void main(){gl_Position=Position+texture(sample,vec2(0.5));}
+                #pragma stage fragment
+                layout(location=0) out vec4 color;
+                layout(set=0,binding=2) uniform sampler2D sample_;
+                void main(){color=texture(sample_,vec2(0.5));}
+            """.trimIndent()
+            try {
+                ShaderPipeline(targetContext,definition.copy(passes=listOf(ShaderPass("collision.slang",collision))),4,4,4,4).release()
+                error("Ambiguous cross-stage sampler names accepted")
+            }catch(expected:IllegalStateException){check(expected.message.orEmpty().contains("Ambiguous shader interface name"))}
+            ShaderCatalog.choices.forEach { selected ->
+                val shader=ShaderPipeline(targetContext,ShaderCatalog.load(targetContext,selected.id),4,4,4,4)
+                try {repeat(3){shader.render(texture[0],it,ShaderState(selected.id,emptyMap()))};glFinish()}
+                finally{shader.release()}
+            }
+        }finally {
+            glDeleteTextures(1,texture,0)
+            eglMakeCurrent(display,EGL_NO_SURFACE,EGL_NO_SURFACE,EGL_NO_CONTEXT)
+            eglDestroySurface(display,surface);eglDestroyContext(display,context);eglTerminate(display)
+        }
+    }
+}

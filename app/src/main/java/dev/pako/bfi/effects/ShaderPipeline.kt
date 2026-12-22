@@ -15,8 +15,7 @@ class ShaderPipeline(private val context:Context,val definition:ShaderDefinition
                      private val originalW:Int,private val originalH:Int,private val viewportW:Int,private val viewportH:Int,
                      private val open:(String)->java.io.InputStream={ShaderCatalog.open(context,it)}) {
     private data class Image(val texture:Int,val fbo:Int,val w:Int,val h:Int)
-    private data class Uniform(val name:String,val type:Int,val location:Int)
-    private data class Pass(val program:Int,val uniforms:List<Uniform>,var targets:List<Image>)
+    private data class Pass(val program:Int,val uniforms:ShaderUniforms,var targets:List<Image>)
     private val passes=mutableListOf<Pass>()
     private val lookups=linkedMapOf<String,Image>()
     private val aliases=definition.passes.indices.associateBy { definition.settings["alias$it"].orEmpty() }.filterKeys{it.isNotEmpty()}
@@ -34,12 +33,18 @@ class ShaderPipeline(private val context:Context,val definition:ShaderDefinition
             var w=originalW;var h=originalH;var memory=0L
             definition.passes.forEach { pass ->
                 try {
-                    val p=link(ShaderSource.compile(pass.source,true,pass.path.endsWith(".slang",true)),ShaderSource.compile(pass.source,false,pass.path.endsWith(".slang",true)))
-                    try {passes+=Pass(p,uniforms(p),emptyList())}
+                    val slang=pass.path.endsWith(".slang",true)
+                    fun source(vertex:Boolean):CompiledShaderStage {
+                        val stage=ShaderSource.prepare(pass.source,vertex,slang)
+                        return if(slang) RetroArchCompiler.compile(stage,vertex) else CompiledShaderStage(stage,emptyMap(),emptyMap())
+                    }
+                    val vertex=source(true);val fragment=source(false)
+                    val p=link(vertex.source,fragment.source)
+                    try {passes+=Pass(p,ShaderUniforms(p,if(slang) listOf(vertex,fragment) else emptyList()),emptyList())}
                     catch(error:Exception){glDeleteProgram(p);throw error}
                 }catch(error:Exception){throw ShaderPassFailure(pass.path,error)}
             }
-            val feedback=shaderFeedbackTargets(passes.flatMap{pass->pass.uniforms.filter{it.type==GL_SAMPLER_2D}.map{it.name.substringAfterLast('.')}},aliases,definition.settings["feedback_pass"]?.toIntOrNull()?:0,passes.size)
+            val feedback=shaderFeedbackTargets(passes.flatMap{pass->pass.uniforms.values.filter{it.type==GL_SAMPLER_2D}.map{it.name.substringAfterLast('.')}},aliases,definition.settings["feedback_pass"]?.toIntOrNull()?:0,passes.size)
             passes.forEachIndexed { index,pass ->
                 val size=shaderPassSize(definition.settings,index,index==definition.passes.lastIndex,w,h,viewportW,viewportH)
                 w=size.first;h=size.second
@@ -92,9 +97,8 @@ class ShaderPipeline(private val context:Context,val definition:ShaderDefinition
                 lookups.containsKey(name) -> lookups.getValue(name)
                 else -> error("Unsupported shader input $name")
             }
-            pass.uniforms.forEach { uniform ->
+            pass.uniforms.values.forEach { uniform ->
                 val key=uniform.name.substringAfterLast('.')
-                val location=uniform.location
                 when {
                     uniform.type==GL_SAMPLER_2D -> {
                         val texture=image(key)
@@ -111,11 +115,11 @@ class ShaderPipeline(private val context:Context,val definition:ShaderDefinition
                         glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,if(linear)GL_LINEAR else GL_NEAREST)
                         glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,if(mipmap){if(linear)GL_LINEAR_MIPMAP_LINEAR else GL_NEAREST_MIPMAP_NEAREST}else if(linear)GL_LINEAR else GL_NEAREST)
                         if(mipmap)glGenerateMipmap(GL_TEXTURE_2D)
-                        glUniform1i(location,unit++)
+                        uniform.setInt(unit++)
                     }
-                    uniform.type==GL_FLOAT_MAT4 && key in setOf("MVP","MVPMatrix") -> glUniformMatrix4fv(location,1,false,IDENTITY,0)
-                    key=="FrameCount" -> { val modulo=definition.settings["frame_count_mod$index"]?.toIntOrNull()?:0;val count=if(modulo>0)frameCount%modulo else frameCount; if(uniform.type==GL_UNSIGNED_INT)glUniform1ui(location,count)else glUniform1i(location,count) }
-                    key=="FrameDirection" -> glUniform1i(location,1)
+                    uniform.type==GL_FLOAT_MAT4 && key in setOf("MVP","MVPMatrix") -> uniform.setIdentity()
+                    key=="FrameCount" -> { val modulo=definition.settings["frame_count_mod$index"]?.toIntOrNull()?:0;val count=if(modulo>0)frameCount%modulo else frameCount; uniform.setInt(count) }
+                    key=="FrameDirection" -> uniform.setInt(1)
                     key.endsWith("Size") || key=="InputSize" -> {
                         val size=when(key) {
                             "OutputSize"-> output.w to output.h
@@ -124,13 +128,13 @@ class ShaderPipeline(private val context:Context,val definition:ShaderDefinition
                             "SourceSize","InputSize","TextureSize"->source.w to source.h
                             else->image(key.removeSuffix("Size")).let{it.w to it.h}
                         }
-                        if(uniform.type==GL_FLOAT_VEC4)glUniform4f(location,size.first.toFloat(),size.second.toFloat(),1f/size.first,1f/size.second)
-                        else glUniform2f(location,size.first.toFloat(),size.second.toFloat())
+                        uniform.setSize(size.first,size.second)
                     }
-                    uniform.type==GL_FLOAT -> glUniform1f(location,parameters[key]?:definition.settings[key]?.toFloatOrNull()?:error("Unsupported shader uniform ${uniform.name}"))
+                    uniform.type==GL_FLOAT -> uniform.setFloat(parameters[key]?:definition.settings[key]?.toFloatOrNull()?:error("Unsupported shader uniform ${uniform.name}"))
                     else -> error("Unsupported uniform ${uniform.name}")
                 }
             }
+            pass.uniforms.upload()
             bind(pass.program,"VertexCoord",0);bind(pass.program,"Position",0);bind(pass.program,"TexCoord",2)
             val color=glGetAttribLocation(pass.program,"COLOR")
             if(color>=0){glDisableVertexAttribArray(color);glVertexAttrib4f(color,1f,1f,1f,1f)}
@@ -159,16 +163,6 @@ class ShaderPipeline(private val context:Context,val definition:ShaderDefinition
             return Image(texture[0],fbo[0],w,h)
         }catch(error:Exception){glDeleteTextures(1,texture,0);glDeleteFramebuffers(1,fbo,0);throw error}
     }
-    private fun uniforms(program:Int):List<Uniform> {
-        val count=IntArray(1);glGetProgramiv(program,GL_ACTIVE_UNIFORMS,count,0)
-        return (0 until count[0]).mapNotNull { index ->
-            val size=IntArray(1);val type=IntArray(1)
-            val name=glGetActiveUniform(program,index,size,0,type,0)
-            check(size[0]==1){"Uniform arrays are not supported: $name"}
-            val location=glGetUniformLocation(program,name)
-            if(location<0)null else Uniform(name,type[0],location)
-        }
-    }
     private fun link(vertex:String,fragment:String):Int {
         fun compile(type:Int,source:String):Int {
             val shader=glCreateShader(type);glShaderSource(shader,source);glCompileShader(shader)
@@ -187,11 +181,9 @@ class ShaderPipeline(private val context:Context,val definition:ShaderDefinition
         finally {glDeleteShader(vertexId);if(fragmentId!=0)glDeleteShader(fragmentId)}
     }
     private fun destroy(image:Image){glDeleteTextures(1,intArrayOf(image.texture),0);if(image.fbo!=0)glDeleteFramebuffers(1,intArrayOf(image.fbo),0)}
-    fun release(){passes.forEach{pass->glDeleteProgram(pass.program);pass.targets.forEach(::destroy)};passes.clear();lookups.values.forEach(::destroy);lookups.clear();lastTarget=null}
+    fun release(){passes.forEach{pass->glDeleteProgram(pass.program);pass.uniforms.release();pass.targets.forEach(::destroy)};passes.clear();lookups.values.forEach(::destroy);lookups.clear();lastTarget=null}
     private fun checkGl(operation:String){val error=glGetError();check(error==GL_NO_ERROR){"$operation: GL error 0x${error.toString(16)}"}}
-    companion object {
-        private val IDENTITY=floatArrayOf(1f,0f,0f,0f,0f,1f,0f,0f,0f,0f,1f,0f,0f,0f,0f,1f)
-    }
+
 }
 
 internal fun shaderFeedbackTargets(names:List<String>,aliases:Map<String,Int>,feedback:Int,count:Int):Set<Int> = names.mapNotNull { name ->

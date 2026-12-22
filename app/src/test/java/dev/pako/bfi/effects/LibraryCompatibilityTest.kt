@@ -37,6 +37,6 @@ class LibraryCompatibilityTest {
             layout(location=0) out vec4 FragColor;
             void main(){FragColor=vec4(1.);}
         """.trimIndent()
-        assertTrue(ShaderSource.compile(source,false,true).contains("void main"))
+        assertTrue(ShaderSource.prepare(source,false,true).contains("void main"))
     }
 }

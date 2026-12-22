@@ -83,9 +83,15 @@ Screen frames are processed **in memory**. Normal operation does not create reco
 - Locking ends CRT capture; restarting CRT requires fresh capture consent. CRT rotation also ends the session. The ineffective **Resume after unlock** control has been removed; automatic unlock resumption is not promised.
 - Other Android devices, older Android output, physical controller compatibility and optical panel timing have not received the same verification as the Nova development setup. Software timing reports are not physical-panel measurements.
 
+## Shader compiler
+
+Fósforo2 uses RetroArch's MIT-licensed `rslc` compiler from a pinned libretro-common revision to compile original Slang stages to GLES at shader load time. The handwritten Slang syntax adapter has been removed. Uniform blocks retain their layouts; compiler reflection selects required inputs and GLES reflection supplies upload offsets/strides. Sources and notices are under [third_party/rslc](third_party/rslc), with an [independently reviewed license audit](docs/RETROARCH-CODE-REUSE.md).
+
+This does not provide the whole RetroArch shader runtime: original-frame history, subframes, some input semantics and additional target formats remain unsupported. Existing downloaded libraries can be checked again with the shader library's compatibility-check action to reconsider previously rejected presets.
+
 ## Build
 
-Use the checked-in Gradle wrapper, Android SDK platform 36 and Build Tools 36.0.0. The project compiles Java/Kotlin for Java 17; use a JDK compatible with the wrapper and Android Gradle Plugin.
+Use the checked-in Gradle wrapper, Android SDK platform 36, Build Tools 36.0.0, NDK 29.0.14206865 and CMake 3.22.1. The project compiles Java/Kotlin for Java 17; use a JDK compatible with the wrapper and Android Gradle Plugin.
 
 ```sh
 ./gradlew --no-daemon assembleDebug testDebugUnitTest lintDebug
@@ -96,6 +102,17 @@ On the existing Fedora Silverblue Android toolbox:
 ```sh
 ./scripts/verify-in-toolbox.sh
 ```
+
+Device GPU checks use the framework-only instrumentation in `app/src/androidTest`:
+
+```sh
+./gradlew --no-daemon assembleDebugAndroidTest
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+adb shell am instrument -w dev.pako.bfi.fosforo2.test/dev.pako.bfi.effects.ShaderCompilerInstrumentation
+```
+
+Run instrumentation with effects stopped. Its result prints a success message or `FAILED` with diagnostics; it checks actual pixels, JNI errors, unsupported aggregate uniforms and all bundled presets. It does not measure optical BFI or input latency.
 
 The APK is produced at `app/build/outputs/apk/debug/app-debug.apk`. Installation is separate:
 

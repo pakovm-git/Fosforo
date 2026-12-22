@@ -4,17 +4,20 @@ android {
     namespace = "dev.pako.bfi"
     compileSdk = 36
     buildToolsVersion = "36.0.0"
+    ndkVersion = "29.0.14206865"
+    externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt"); version = "3.22.1" } }
     defaultConfig {
         applicationId = "dev.pako.bfi"
+        testInstrumentationRunner = "dev.pako.bfi.effects.ShaderCompilerInstrumentation"
         minSdk = 26
         targetSdk = 36
-        versionCode = 17
+        versionCode = 18
         versionName = "1.0"
     }
     buildTypes {
         debug {
             applicationIdSuffix = ".fosforo2"
-            versionNameSuffix = "-gpu-test6"
+            versionNameSuffix = "-gpu-test7"
         }
     }
     compileOptions {

@@ -52,8 +52,8 @@ class EffectsSettingsTest {
             val definition=ShaderCatalog.load(choice.id){java.io.File(assets,it).readText()}
             assertTrue(definition.passes.isNotEmpty())
             definition.passes.forEach { pass ->
-                ShaderSource.compile(pass.source,true,pass.path.endsWith(".slang"))
-                ShaderSource.compile(pass.source,false,pass.path.endsWith(".slang"))
+                ShaderSource.prepare(pass.source,true,pass.path.endsWith(".slang"))
+                ShaderSource.prepare(pass.source,false,pass.path.endsWith(".slang"))
             }
             definition.lookups.forEach{assertTrue(java.io.File(assets,it.path).isFile)}
         }

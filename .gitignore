@@ -19,3 +19,5 @@ signing.properties
 .DS_Store
 __pycache__/
 *.py[cod]
+
+.cxx/

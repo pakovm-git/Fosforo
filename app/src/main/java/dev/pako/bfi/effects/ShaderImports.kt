@@ -126,7 +126,7 @@ class ShaderPackage(val file:File,private val displayName:String?=null):AutoClos
         definition.passes.forEachIndexed { index,pass ->
             require(pass.path.endsWith(".slang",true)){"Only Slang shader stages can be imported"}
             shaderTargetFormat(definition.settings,index,pass.source)
-            ShaderSource.compile(pass.source,true,true);ShaderSource.compile(pass.source,false,true)
+            ShaderSource.prepare(pass.source,true,true);ShaderSource.prepare(pass.source,false,true)
         }
         definition.lookups.forEach{copy(it.path,32*1024*1024)}
         return choice

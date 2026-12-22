@@ -72,6 +72,14 @@ unit tests and lint cannot establish physical panel timing or a speedup factor.
 
 The app remains `dev.pako.bfi` and updates the existing installation without clearing preferences. This checkout is `outputs/bfi-main`; `outputs/android-bfi` and the private `outputs/android-shader` prototype are preserved. The upstream starting commit is `9e77e4a`.
 
+## Test7: RetroArch compiler reuse
+
+Test7 vendors the audited MIT `rslc` subset from libretro-common commit `0dba3604873f41c37cd166dfb700a335743cc343` and builds it for Android through the NDK/JNI. Original Slang stage source is passed to the actual compiler after bounded include expansion and stage selection; the handwritten syntax rewrites are removed. Compilation occurs at pipeline creation, not during frame rendering.
+
+Uniform blocks retain their layout. The compiler identifies required members and original semantic names; linked GLES reflection supplies buffer sizes, offsets and matrix strides. Required UBO members are matched by block and byte offset, including GLES-reserved identifiers renamed by the compiler. Push constants become a uniform struct; reflected names preserve parameter identity. A canonical varying prefix matches Slang locations across stage names. Active uniform arrays and structs remain explicitly unsupported rather than being uploaded as unrelated scalar parameters.
+
+The capture, trusted windows, BFI scheduling and refresh-rate fallback are unchanged. This improves the language-compilation boundary; it neither supplies missing RetroArch host semantics nor establishes a frame-time improvement. See [license audit](RETROARCH-CODE-REUSE.md), [independent verification](RETROARCH-CODE-REUSE-REVIEW.md) and [native shader research](NATIVE-SHADER-RESEARCH.md).
+
 ## Accepted scope
 
 - Separate BFI / CRT switches, one Start/Stop, existing app scope, settings autosave and notification/tile Stop.
