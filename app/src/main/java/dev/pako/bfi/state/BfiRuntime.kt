@@ -55,6 +55,8 @@ class BfiRuntime(private val context: Context, val main: Handler, val repository
         private set
     private var startedElapsed=0L
     private var lowRateNotice=false
+    private val bfiRate=BfiRateGate()
+    private val rateRecovery=Runnable {reconcile();service?.syncEffects()}
     var controlsVisible=false
         private set
     private var userCommand=0L
@@ -85,7 +87,13 @@ class BfiRuntime(private val context: Context, val main: Handler, val repository
     fun elapsedSessionSeconds() = (SystemClock.elapsedRealtime()-startedElapsed).coerceAtLeast(0)/1000.0
     fun accepts(epoch: Epoch) = controller.accepts(epoch)
     fun display(): Display? = context.getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)
-    fun bfiRateAvailable()=display()?.refreshRate?.let{it.isFinite() && it>=100f}==true
+    fun bfiRateAvailable():Boolean {
+        val now=SystemClock.uptimeMillis()
+        val available=bfiRate.available(display()?.refreshRate?.toDouble()?:0.0,now)
+        main.removeCallbacks(rateRecovery)
+        if(state.userEnabled && state.settings.bfiEnabled)bfiRate.recheckDelay(now)?.let{main.postDelayed(rateRecovery,it)}
+        return available
+    }
     fun modes(): List<DisplayMode> = display()?.supportedModes?.map { DisplayMode(it.modeId,it.physicalWidth,it.physicalHeight,it.refreshRate.toDouble()) } ?: emptyList()
     fun resolved(s: BfiSettings): DisplayMode? = display()?.mode?.let { RefreshRequestResolver.resolve(modes(),it.physicalWidth,it.physicalHeight,s.refreshTarget) }
     fun awake() = context.getSystemService(PowerManager::class.java).isInteractive && !context.getSystemService(KeyguardManager::class.java).isKeyguardLocked
@@ -131,6 +139,7 @@ class BfiRuntime(private val context: Context, val main: Handler, val repository
         userCommand++
         if (state.userEnabled) return
         lowRateNotice=false
+        bfiRate.reset();main.removeCallbacks(rateRecovery)
         captureConsent=consent; crtNeedsRestart=false
         val s=repository.settings ?: BfiSettings()
         val problem=readiness() ?: if (!awake()) Reason.SLEEP else null
@@ -172,7 +181,7 @@ class BfiRuntime(private val context: Context, val main: Handler, val repository
         val problem=readiness(state.settings,requireSaved=false)
         val lowRate=usesModernOutput && awake && problem==null && state.settings.bfiEnabled && !rateAvailable &&
             (eligibility.pattern!=null || eligibility.reason==Reason.LOW_RATE)
-        if(lowRate && !lowRateNotice)Toast.makeText(context,context.getString(R.string.bfi_paused_low_rate,
+        if(lowRate && !lowRateNotice && (display()?.refreshRate?:0f)<100f)Toast.makeText(context,context.getString(R.string.bfi_paused_low_rate,
             UiText.decimal(display()?.refreshRate?.toDouble()?:0.0)),Toast.LENGTH_LONG).show()
         lowRateNotice=lowRate
         dispatch(controller.reconcile(awake,problem,eligibility.pattern,eligibility.reason,retry))
@@ -209,6 +218,7 @@ class BfiRuntime(private val context: Context, val main: Handler, val repository
             is Effect.Render -> if (accepts(effect.epoch)) service?.requestRender(effect.epoch)
             Effect.RemoveRender -> service?.removeRender()
             Effect.EndService -> {
+                main.removeCallbacks(rateRecovery);bfiRate.reset()
                 captureConsent=null; captureActive=false; crtNeedsRestart=false; testing=false
                 scheduled.forEach { main.removeCallbacks(it) }; scheduled.clear()
                 val old=service; service=null; old?.endSession()

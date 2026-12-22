@@ -20,7 +20,7 @@ Device tests can alter preferences. Preserve and restore the user's current sett
 ## Fosforo-dev GPU capture test build
 
 The debug APK is the separate **Fosforo-dev** app (`dev.pako.bfi.fosforo2`, version
-`1.0-gpu-test8`); its code namespace remains `dev.pako.bfi`. Install `fosforo-dev.apk`
+`1.0-gpu-test9`); its code namespace remains `dev.pako.bfi`. Install `fosforo-dev.apk`
 alongside stable Fósforo. It updates earlier Fósforo2 builds without clearing their
 settings. Its downloaded shaders, accessibility service, notification permission
 and capture consent remain separate from stable. Do not uninstall or clear either
@@ -35,6 +35,31 @@ lock/unlock and restart after Stop. Run only one app's effects at a time; stop
 Fosforo-dev before returning to stable. Preserve both apps' existing settings.
 Record software timings and device observations separately; this build alone does
 not establish a performance multiplier or physical BFI accuracy.
+
+### BFI recovery after low refresh: test9
+
+Returning to a running Flycast game reproduced physical display-mode transitions
+between 60 and 120 Hz, with brief high-rate intervals lasting over two seconds.
+The immediate eligibility policy submitted four BFI recovery bursts during that
+entry; a later steady 60 Hz sample had zero black states in 1,236 callbacks.
+An initial two-second recovery still submitted seven black states during the
+longer burst, so the final recovery interval is five seconds.
+
+The regression replays those captured transitions through the shared eligibility
+gate. It failed before adding a five-second stable-high recovery interval and
+passes afterward. Additional cases check sustained recovery without intervening
+samples, repeated low-rate resets, invalid-rate rejection, the recovery wakeup
+deadline and fresh-session reset. Debug assembly, all 164 unit tests, lint, APK
+signature/alignment and the existing Nova compiler/pixel/identity checks passed.
+Settings remained byte-for-byte unchanged after installing test9.
+
+The final Flycast entry trace had zero blackout submissions across 552 callbacks
+after the initial 0.4 seconds, with capture still RUNNING in the same session.
+Sustained-high recovery is covered by the timed gate tests; the device remained
+at 60 Hz on Home and ignored a temporary preferred-mode request, so that recovery
+was not established on-device. The original display preference was restored and
+the existing Flycast game returned to the foreground. These are software/window
+checks, not optical panel measurements or verification of other emulators.
 
 ### Native Slang bindings: test8
 
@@ -92,7 +117,7 @@ properties were changed. These observations locate a submission wait, not total
 controller-to-panel latency. Raw traces and system binaries remain outside Git.
 
 `1.0-gpu-test3` sets an explicit upcoming CRT presentation timestamp to target
-that firmware pacing path. It passed assembly, lint and all 163 unit tests. Check
+that firmware pacing path. It passed assembly, lint and all 164 unit tests. Check
 the same Flycast scene, measure submission waits again, and compare response.
 Combined CRT/BFI timing and controller-to-panel latency remain unverified for
 this build.

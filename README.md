@@ -57,6 +57,8 @@ Editable icon and wordmark SVGs are in [assets/branding](assets/branding).
 
 BFI requires a reported display refresh rate of **at least 100 Hz**; 120 Hz is the tested configuration. CRT-only operation does not have that BFI refresh-rate requirement.
 
+If an app switches the display to a lower rate, BFI pauses while the shader keeps running. After that pause, BFI resumes once the display maintains a supported rate for five seconds, avoiding repeated blackouts during brief mode changes.
+
 1. Download an APK from [Releases](https://github.com/pakovm-git/Fosforo/releases) and install it.
 2. On first Start, setup lists missing requirements directly, without an introductory acknowledgement. On Android 13+, enable **Fósforo accessibility** for its touch-through output. On older versions, allow drawing over other apps instead.
 3. Allow the running notification. Accessibility and notification permission are both required on Android 13+: either order works, and returning to the app shows any remaining requirement. Granting permissions does not start effects. Grant Usage access if using selected-app rules or per-app overrides.

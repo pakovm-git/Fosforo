@@ -20,7 +20,7 @@ android {
         testInstrumentationRunner = "dev.pako.bfi.effects.ShaderCompilerInstrumentation"
         minSdk = 26
         targetSdk = 36
-        versionCode = 19
+        versionCode = 20
         versionName = "1.0"
     }
     buildTypes {
@@ -28,7 +28,7 @@ android {
             // Keep the installed developer slot and its settings across the visible rename.
             applicationIdSuffix = ".fosforo2"
             resValue("string", "build_branch", developerBranch.get())
-            versionNameSuffix = "-gpu-test8"
+            versionNameSuffix = "-gpu-test9"
         }
     }
     compileOptions {

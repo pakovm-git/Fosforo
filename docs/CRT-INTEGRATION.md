@@ -86,6 +86,12 @@ Texture-size uniforms follow Slang's `NameSizeN` convention: `PassOutputSize0`, 
 
 Positional `UserN` samplers share the named lookup texture and its configured filtering, mipmaps and wrap mode. `OriginalHistory0` references the current captured image; this does not add an earlier-frame history ring. Feedback allocation and forward-dependency checks remain in the existing renderer. No capture or BFI timing changes are included.
 
+## Test9: stable BFI recovery after a low-rate pause
+
+Live BFI eligibility is shared by the runtime and blackout output. A reported rate below 100 Hz pauses BFI immediately; recovery then requires five continuous seconds at a supported rate. Each new low-rate observation restarts that recovery window. Starting a new session at high refresh remains immediate.
+
+A single cancellable main-thread callback rechecks recovery even when app monitoring is idle or BFI-only output is suspended. It explicitly synchronizes the output when the controller's state is otherwise unchanged. Stop and a new start clear the pending recovery. Shader capture, saved settings and timed deadlines retain their existing behavior. The transparent BFI-only window used to request higher refresh remains available while blackouts are gated off.
+
 ## Accepted scope
 
 - Separate BFI / CRT switches, one Start/Stop, existing app scope, settings autosave and notification/tile Stop.
