@@ -85,9 +85,13 @@ Screen frames are processed **in memory**. Normal operation does not create reco
 
 ## Shader compiler
 
-Fósforo2 uses RetroArch's MIT-licensed `rslc` compiler from a pinned libretro-common revision to compile original Slang stages to GLES at shader load time. The handwritten Slang syntax adapter has been removed. Uniform blocks retain their layouts; compiler reflection selects required inputs and GLES reflection supplies upload offsets/strides. Sources and notices are under [third_party/rslc](third_party/rslc), with an [independently reviewed license audit](docs/RETROARCH-CODE-REUSE.md).
+Fosforo-dev uses RetroArch's MIT-licensed `rslc` compiler from a pinned libretro-common revision to compile original Slang stages to GLES at shader load time. The handwritten Slang syntax adapter has been removed. Uniform blocks retain their layouts; compiler reflection selects required inputs and GLES reflection supplies upload offsets/strides. Sources and notices are under [third_party/rslc](third_party/rslc), with an [independently reviewed license audit](docs/RETROARCH-CODE-REUSE.md).
 
 This does not provide the whole RetroArch shader runtime: original-frame history, subframes, some input semantics and additional target formats remain unsupported. Existing downloaded libraries can be checked again with the shader library's compatibility-check action to reconsider previously rejected presets.
+
+## Developer builds
+
+Debug builds install as **Fosforo-dev**, with a red CRT icon and the current Git branch beneath the home title. They keep the existing `dev.pako.bfi.fosforo2` package so earlier Fósforo2 test installs update without losing settings, alongside stable Fósforo. This applies to every development branch. CI/source-archive builds can provide the subtitle with `-PfosforoBranch=<branch>`.
 
 ## Build
 

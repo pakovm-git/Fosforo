@@ -10,3 +10,9 @@ the adaptive background and Android 13 monochrome layer remain separate. Home
 uses native text so the accented name remains accessible and resolution independent.
 The supplied concept sheets guide palette and CRT identity, not new features,
 Nintendo marks, performance claims or a change to the approved native layout.
+
+Developer variant: app/src/debug/res/drawable contains a provisional red palette
+of the same CRT geometry. Debug resource overlays also set the launcher/home title
+to Fosforo-dev and add build-time Git branch identification. Keep this variant
+when changing the stable artwork; it identifies experimental installs. Android
+themed icons use the existing system-tinted monochrome layer.

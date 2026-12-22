@@ -1,6 +1,15 @@
 plugins { id("com.android.application") }
 
+val developerBranch = providers.gradleProperty("fosforoBranch").orElse(
+    providers.exec {
+        workingDir(rootDir)
+        commandLine("git", "symbolic-ref", "--quiet", "--short", "HEAD")
+        isIgnoreExitValue = true
+    }.standardOutput.asText.map { it.trim().ifEmpty { "unknown branch" } }
+)
+
 android {
+    buildFeatures { resValues = true }
     namespace = "dev.pako.bfi"
     compileSdk = 36
     buildToolsVersion = "36.0.0"
@@ -16,7 +25,9 @@ android {
     }
     buildTypes {
         debug {
+            // Keep the installed developer slot and its settings across the visible rename.
             applicationIdSuffix = ".fosforo2"
+            resValue("string", "build_branch", developerBranch.get())
             versionNameSuffix = "-gpu-test7"
         }
     }

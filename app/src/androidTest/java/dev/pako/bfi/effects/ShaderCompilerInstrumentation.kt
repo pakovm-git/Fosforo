@@ -14,12 +14,40 @@ class ShaderCompilerInstrumentation:Instrumentation() {
         val result=Bundle()
         try {
             runChecks()
-            result.putString("stream","Native compiler, block-layout pixels, diagnostics and bundled shaders passed.\n")
+            checkDeveloperIdentity()
+            result.putString("stream","Native compiler, block-layout pixels, diagnostics, bundled shaders and developer identity passed.\n")
             finish(Activity.RESULT_OK,result)
         }catch(error:Throwable) {
             result.putString("stream","FAILED: ${error.stackTraceToString()}\n")
             finish(Activity.RESULT_CANCELED,result)
         }
+    }
+    private fun checkDeveloperIdentity() {
+        check(targetContext.packageName=="dev.pako.bfi.fosforo2")
+        check(targetContext.applicationInfo.loadLabel(targetContext.packageManager).toString()=="Fosforo-dev")
+        val icon=targetContext.applicationInfo.loadIcon(targetContext.packageManager)
+        val bitmap=android.graphics.Bitmap.createBitmap(108,108,android.graphics.Bitmap.Config.ARGB_8888)
+        try {
+            icon.setBounds(0,0,108,108);icon.draw(android.graphics.Canvas(bitmap))
+            var red=0
+            for(y in 0 until 108)for(x in 0 until 108) {
+                val pixel=bitmap.getPixel(x,y)
+                if(android.graphics.Color.red(pixel)>android.graphics.Color.green(pixel)*1.5 &&
+                    android.graphics.Color.red(pixel)>android.graphics.Color.blue(pixel)*1.5)red++
+            }
+            check(red>200){"Developer icon must use the red palette"}
+        }finally{bitmap.recycle()}
+        val activity=startActivitySync(android.content.Intent(targetContext,dev.pako.bfi.MainActivity::class.java)
+            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+        try {
+            runOnMainSync {
+                check(activity.title.toString()=="Fosforo-dev")
+                check(activity.findViewById<android.widget.TextView>(dev.pako.bfi.R.id.home_logo).text.toString()=="Fosforo-dev")
+                val subtitle=activity.findViewById<android.widget.TextView>(dev.pako.bfi.R.id.build_branch)
+                check(subtitle.text.toString()==targetContext.getString(dev.pako.bfi.R.string.build_branch))
+                check(subtitle.text.isNotBlank())
+            }
+        }finally{runOnMainSync{activity.finish()}}
     }
     private fun runChecks() {
         try {RetroArchCompiler.compile("#version 450\nvoid main(){ invalid syntax; }",false);error("Invalid shader accepted")}
@@ -94,17 +122,17 @@ class ShaderCompilerInstrumentation:Instrumentation() {
                 #version 450
                 #pragma stage vertex
                 layout(location=0) in vec4 Position;
-                layout(set=0,binding=1) uniform sampler2D sample;
-                void main(){gl_Position=Position+texture(sample,vec2(0.5));}
+                layout(set=0,binding=1) uniform sampler2D filter;
+                void main(){gl_Position=Position+texture(filter,vec2(0.5));}
                 #pragma stage fragment
                 layout(location=0) out vec4 color;
-                layout(set=0,binding=2) uniform sampler2D sample_;
-                void main(){color=texture(sample_,vec2(0.5));}
+                layout(set=0,binding=2) uniform sampler2D filter_;
+                void main(){color=texture(filter_,vec2(0.5));}
             """.trimIndent()
             try {
                 ShaderPipeline(targetContext,definition.copy(passes=listOf(ShaderPass("collision.slang",collision))),4,4,4,4).release()
                 error("Ambiguous cross-stage sampler names accepted")
-            }catch(expected:IllegalStateException){check(expected.message.orEmpty().contains("Ambiguous shader interface name"))}
+            }catch(expected:IllegalStateException){check(expected.message.orEmpty().contains("Ambiguous shader interface name")){expected.stackTraceToString()}}
             ShaderCatalog.choices.forEach { selected ->
                 val shader=ShaderPipeline(targetContext,ShaderCatalog.load(targetContext,selected.id),4,4,4,4)
                 try {repeat(3){shader.render(texture[0],it,ShaderState(selected.id,emptyMap()))};glFinish()}

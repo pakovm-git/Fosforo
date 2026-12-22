@@ -21,3 +21,5 @@ __pycache__/
 *.py[cod]
 
 .cxx/
+
+/docs/SESSION-HANDOFF-2026-12-21.md
