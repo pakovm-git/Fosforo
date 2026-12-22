@@ -15,6 +15,7 @@ internal class BfiRateGate {
         paused=false;highSince=null
         return true
     }
-    fun recheckDelay(now:Long):Long?=highSince?.let{(BFI_RECOVERY_MILLIS-(now-it)).coerceAtLeast(0)}
+    fun recheckDelay(now:Long):Long?=if(paused)
+        highSince?.let{(BFI_RECOVERY_MILLIS-(now-it)).coerceIn(0,250L)}?:250L else null
     fun reset(){paused=false;highSince=null}
 }

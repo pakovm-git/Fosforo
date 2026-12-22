@@ -92,6 +92,10 @@ Live BFI eligibility is shared by the runtime and blackout output. A reported ra
 
 A single cancellable main-thread callback rechecks recovery even when app monitoring is idle or BFI-only output is suspended. It explicitly synchronizes the output when the controller's state is otherwise unchanged. Stop and a new start clear the pending recovery. Shader capture, saved settings and timed deadlines retain their existing behavior. The transparent BFI-only window used to request higher refresh remains available while blackouts are gated off.
 
+## Test10: recovery without display notifications
+
+While BFI is paused, its single recovery callback now checks the reported rate every 250 ms, including during the five-second high-rate hold. A low-rate sample no longer cancels all future checks. This lets recovery proceed even when no display-change notification or app-identity poll arrives, and catches intervening low-rate dips. Recovery and Stop still cancel the checks. The debug-only inspection state exposes reported display Hz and the renderer's BFI-enabled snapshot without changing eligibility.
+
 ## Accepted scope
 
 - Separate BFI / CRT switches, one Start/Stop, existing app scope, settings autosave and notification/tile Stop.

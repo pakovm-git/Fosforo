@@ -20,7 +20,7 @@ Device tests can alter preferences. Preserve and restore the user's current sett
 ## Fosforo-dev GPU capture test build
 
 The debug APK is the separate **Fosforo-dev** app (`dev.pako.bfi.fosforo2`, version
-`1.0-gpu-test9`); its code namespace remains `dev.pako.bfi`. Install `fosforo-dev.apk`
+`1.0-gpu-test10`); its code namespace remains `dev.pako.bfi`. Install `fosforo-dev.apk`
 alongside stable Fósforo. It updates earlier Fósforo2 builds without clearing their
 settings. Its downloaded shaders, accessibility service, notification permission
 and capture consent remain separate from stable. Do not uninstall or clear either
@@ -35,6 +35,30 @@ lock/unlock and restart after Stop. Run only one app's effects at a time; stop
 Fosforo-dev before returning to stable. Preserve both apps' existing settings.
 Record software timings and device observations separately; this build alone does
 not establish a performance multiplier or physical BFI accuracy.
+
+### BFI recovery without a display event: test10
+
+The scheduled-only recovery regression failed on test9 because the low-rate
+state returned no next wakeup. Test10 checks at most 250 ms apart while paused,
+including the high-rate hold, and cancels checks once recovered or reset. Tests
+cover a missing display notification and a sampled low-rate dip during recovery.
+All 166 unit tests, debug/all-ABI assembly, lint, signature/alignment and the Nova
+compiler/pixel/bundled-preset/developer-identity checks passed.
+
+Using the Nova's normal Smooth Display Quick Settings tile through ADB, BFI
+paused at an observed 60 Hz and recovered automatically at sustained 120 Hz.
+The first recovered blackout was submitted 5.137 seconds after recording began;
+the sample contained 414 black states in 1,434 BFI callbacks. Capture remained
+RUNNING in the same session throughout, with no BFI toggle or capture restart.
+The original 120 Hz control and refresh preferences were restored, and app
+settings remained byte-for-byte unchanged. These are software/window checks;
+optical timing and sustained gameplay remain unmeasured.
+
+The debug state hook reports `displayHz` and `bfiActive` (the renderer's eligibility
+snapshot) alongside session/capture state. Use blackout cadence to establish
+actual submissions. Android's instrumentation runner can leave accessibility
+disconnected; reconnect the developer service through its normal Android settings
+before live testing. Avoid UI Automator while capture is active.
 
 ### BFI recovery after low refresh: test9
 
