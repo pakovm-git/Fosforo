@@ -15,7 +15,7 @@ class ShaderCompilerInstrumentation:Instrumentation() {
         try {
             runChecks()
             checkDeveloperIdentity()
-            result.putString("stream","Native compiler, block-layout pixels, diagnostics, bundled shaders and developer identity passed.\n")
+            result.putString("stream","Native compiler, resource bindings, block-layout pixels, diagnostics, bundled shaders and developer identity passed.\n")
             finish(Activity.RESULT_OK,result)
         }catch(error:Throwable) {
             result.putString("stream","FAILED: ${error.stackTraceToString()}\n")
@@ -48,6 +48,66 @@ class ShaderCompilerInstrumentation:Instrumentation() {
                 check(subtitle.text.isNotBlank())
             }
         }finally{runOnMainSync{activity.finish()}}
+    }
+    private fun checkResourceBindings(texture:Int) {
+        val input=ByteBuffer.allocateDirect(4*4*4)
+        repeat(16){input.put(byteArrayOf(64,128.toByte(),191.toByte(),255.toByte()))};input.position(0)
+        glBindTexture(GL_TEXTURE_2D,texture);glTexSubImage2D(GL_TEXTURE_2D,0,0,0,4,4,GL_RGBA,GL_UNSIGNED_BYTE,input)
+        val vertex="""
+            #pragma stage vertex
+            layout(location=0) in vec4 Position;
+            void main(){gl_Position=Position;}
+            #pragma stage fragment
+            layout(location=0) out vec4 color;
+        """.trimIndent()
+        val first="""
+            #version 450
+            layout(push_constant) uniform Push {uint FrameCount;float CellSize1;float CellSize;} params;
+            $vertex
+            layout(set=0,binding=1) uniform sampler2D OriginalHistory0;
+            void main(){color=texture(OriginalHistory0,vec2(0.5));color.r+=float(params.FrameCount)*0.125;color.rgb*=params.CellSize1*params.CellSize;}
+        """.trimIndent()
+        val second="""
+            #version 450
+            layout(std140,set=0,binding=0) uniform UBO {
+                vec4 PassOutputSize0;
+                vec4 PassFeedbackSize0;
+                vec4 UserSize0;
+                vec4 PaletteSize;
+                vec4 smallSize;
+                vec4 OriginalHistorySize0;
+            } global;
+            $vertex
+            layout(set=0,binding=1) uniform sampler2D PassOutput0;
+            layout(set=0,binding=2) uniform sampler2D PassFeedback0;
+            layout(set=0,binding=3) uniform sampler2D User0;
+            void main(){
+                color=vec4(texture(PassOutput0,vec2(0.5)).r,texture(PassFeedback0,vec2(0.5)).g,texture(User0,vec2(1.25,0.5)).r,1.0);
+                if(global.PassOutputSize0.x!=2.0 || global.PassOutputSize0.z!=0.5 || global.PassFeedbackSize0.y!=2.0 ||
+                    global.UserSize0.x!=2.0 || global.UserSize0.y!=1.0 || global.PaletteSize.z!=0.5 || global.smallSize.x!=2.0 || global.OriginalHistorySize0.x!=4.0)
+                    color=vec4(0.0);
+            }
+        """.trimIndent()
+        val palette=android.graphics.Bitmap.createBitmap(2,1,android.graphics.Bitmap.Config.ARGB_8888)
+        val bytes=java.io.ByteArrayOutputStream()
+        try {
+            palette.setPixel(0,0,android.graphics.Color.RED);palette.setPixel(1,0,android.graphics.Color.BLUE)
+            check(palette.compress(android.graphics.Bitmap.CompressFormat.PNG,100,bytes))
+        }finally{palette.recycle()}
+        val choice=ShaderChoice("bindings_test","Indexed bindings test","bindings.slangp")
+        val definition=ShaderDefinition(choice,listOf(ShaderPass("first.slang",first),ShaderPass("second.slang",second)),listOf(ShaderParameter("CellSize1","Cell size",1f,0f,2f,0.25f),ShaderParameter("CellSize","Cell size",1f,0f,2f,0.25f)),
+            mapOf("scale_type0" to "absolute","scale0" to "2","alias0" to "small","Palette_wrap_mode" to "repeat"),
+            listOf(ShaderLookup("Palette","palette.png",false,true,false)))
+        val pipeline=ShaderPipeline(targetContext,definition,4,4,4,4){java.io.ByteArrayInputStream(bytes.toByteArray())}
+        try {
+            for(frame in 0..1) {
+                pipeline.render(texture,frame,ShaderState(choice.id,emptyMap()))
+                val pixel=ByteBuffer.allocateDirect(4);glReadPixels(2,2,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel)
+                check(glGetError()==GL_NO_ERROR)
+                val expected=intArrayOf(if(frame==0)64 else 96,if(frame==0)0 else 128,255,255)
+                repeat(4){val value=pixel.get(it).toInt() and 255;check(kotlin.math.abs(value-expected[it])<=1){"Resource frame $frame channel $it: $value, expected ${expected[it]}"}}
+            }
+        }finally{pipeline.release()}
     }
     private fun runChecks() {
         try {RetroArchCompiler.compile("#version 450\nvoid main(){ invalid syntax; }",false);error("Invalid shader accepted")}
@@ -133,6 +193,7 @@ class ShaderCompilerInstrumentation:Instrumentation() {
                 ShaderPipeline(targetContext,definition.copy(passes=listOf(ShaderPass("collision.slang",collision))),4,4,4,4).release()
                 error("Ambiguous cross-stage sampler names accepted")
             }catch(expected:IllegalStateException){check(expected.message.orEmpty().contains("Ambiguous shader interface name")){expected.stackTraceToString()}}
+            checkResourceBindings(texture[0])
             ShaderCatalog.choices.forEach { selected ->
                 val shader=ShaderPipeline(targetContext,ShaderCatalog.load(targetContext,selected.id),4,4,4,4)
                 try {repeat(3){shader.render(texture[0],it,ShaderState(selected.id,emptyMap()))};glFinish()}

@@ -87,7 +87,7 @@ Screen frames are processed **in memory**. Normal operation does not create reco
 
 Fosforo-dev uses RetroArch's MIT-licensed `rslc` compiler from a pinned libretro-common revision to compile original Slang stages to GLES at shader load time. The handwritten Slang syntax adapter has been removed. Uniform blocks retain their layouts; compiler reflection selects required inputs and GLES reflection supplies upload offsets/strides. Sources and notices are under [third_party/rslc](third_party/rslc), with an [independently reviewed license audit](docs/RETROARCH-CODE-REUSE.md).
 
-This does not provide the whole RetroArch shader runtime: original-frame history, subframes, some input semantics and additional target formats remain unsupported. Existing downloaded libraries can be checked again with the shader library's compatibility-check action to reconsider previously rejected presets.
+The renderer binds numbered pass outputs and feedback, positional lookup textures (`User0`, etc.), their indexed size uniforms and named aliases. `OriginalHistory0` aliases the current captured image. This does not provide the whole RetroArch shader runtime: earlier original-frame history, subframes, some input semantics and additional target formats remain unsupported. Existing downloaded libraries can be checked again with the shader library's compatibility-check action to reconsider previously rejected presets.
 
 ## Developer builds
 

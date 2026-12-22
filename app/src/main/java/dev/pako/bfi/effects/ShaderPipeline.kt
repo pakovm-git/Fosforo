@@ -18,6 +18,10 @@ class ShaderPipeline(private val context:Context,val definition:ShaderDefinition
     private data class Pass(val program:Int,val uniforms:ShaderUniforms,var targets:List<Image>)
     private val passes=mutableListOf<Pass>()
     private val lookups=linkedMapOf<String,Image>()
+    private val lookupBindings=buildMap {
+        definition.lookups.forEachIndexed{index,lookup->put("User$index",lookup)}
+        definition.lookups.forEach{put(it.name,it)}
+    }
     private val aliases=definition.passes.indices.associateBy { definition.settings["alias$it"].orEmpty() }.filterKeys{it.isNotEmpty()}
     private val vertices=ByteBuffer.allocateDirect(64).order(ByteOrder.nativeOrder()).asFloatBuffer().apply {
         put(floatArrayOf(-1f,-1f,0f,0f, 1f,-1f,1f,0f, -1f,1f,0f,1f, 1f,1f,1f,1f));position(0)
@@ -88,14 +92,13 @@ class ShaderPipeline(private val context:Context,val definition:ShaderDefinition
             var unit=0
             fun image(name:String):Image = when {
                 name=="Source" || name=="Texture" -> source
-                name=="Original" || name=="orig" -> original
+                name=="Original" || name=="orig" || name=="OriginalHistory0" -> original
                 name=="Feedback" -> previous[definition.settings["feedback_pass"]?.toIntOrNull()?:0]
                 name.startsWith("PassFeedback") -> previous[name.removePrefix("PassFeedback").toInt()]
                 name.startsWith("PassOutput") -> current[name.removePrefix("PassOutput").toInt().also{check(it<index){"Forward shader dependency"}}]
                 name.endsWith("Feedback") && aliases.containsKey(name.removeSuffix("Feedback")) -> previous[aliases.getValue(name.removeSuffix("Feedback"))]
                 aliases.containsKey(name) -> current[aliases.getValue(name).also{check(it<index){"Forward alias dependency"}}]
-                lookups.containsKey(name) -> lookups.getValue(name)
-                else -> error("Unsupported shader input $name")
+                else -> lookupBindings[name]?.let{lookups.getValue(it.name)}?:error("Unsupported shader input $name")
             }
             pass.uniforms.values.forEach { uniform ->
                 val key=uniform.name.substringAfterLast('.')
@@ -103,7 +106,7 @@ class ShaderPipeline(private val context:Context,val definition:ShaderDefinition
                     uniform.type==GL_SAMPLER_2D -> {
                         val texture=image(key)
                         check(texture.texture!=output.texture){"Cannot sample current output"}
-                        val lookup=definition.lookups.firstOrNull{it.name==key}
+                        val lookup=lookupBindings[key]
                         val sampling=shaderSamplingPass(key,index,aliases,definition.settings["feedback_pass"]?.toIntOrNull()?:0)
                         val linear=lookup?.linear?: (definition.settings["filter_linear$sampling"]=="true")
                         val mipmap=lookup?.mipmap?: (definition.settings["mipmap_input$sampling"]=="true")
@@ -120,13 +123,13 @@ class ShaderPipeline(private val context:Context,val definition:ShaderDefinition
                     uniform.type==GL_FLOAT_MAT4 && key in setOf("MVP","MVPMatrix") -> uniform.setIdentity()
                     key=="FrameCount" -> { val modulo=definition.settings["frame_count_mod$index"]?.toIntOrNull()?:0;val count=if(modulo>0)frameCount%modulo else frameCount; uniform.setInt(count) }
                     key=="FrameDirection" -> uniform.setInt(1)
-                    key.endsWith("Size") || key=="InputSize" -> {
+                    uniform.sizeInput!=null -> {
                         val size=when(key) {
                             "OutputSize"-> output.w to output.h
                             "FinalViewportSize","ViewportSize"->viewportW to viewportH
                             "OriginalSize"->originalW to originalH
                             "SourceSize","InputSize","TextureSize"->source.w to source.h
-                            else->image(key.removeSuffix("Size")).let{it.w to it.h}
+                            else->image(uniform.sizeInput).let{it.w to it.h}
                         }
                         uniform.setSize(size.first,size.second)
                     }
@@ -185,6 +188,10 @@ class ShaderPipeline(private val context:Context,val definition:ShaderDefinition
     private fun checkGl(operation:String){val error=glGetError();check(error==GL_NO_ERROR){"$operation: GL error 0x${error.toString(16)}"}}
 
 }
+
+private val shaderSizeName=Regex("(.+)Size([0-9]*)")
+internal fun shaderSizeInput(name:String):String? =
+    shaderSizeName.matchEntire(name)?.let{it.groupValues[1]+it.groupValues[2]}
 
 internal fun shaderFeedbackTargets(names:List<String>,aliases:Map<String,Int>,feedback:Int,count:Int):Set<Int> = names.mapNotNull { name ->
     val index=when {

@@ -17,22 +17,43 @@ The original development device was a Retroid Pocket Nova on Android 13 with a r
 
 Device tests can alter preferences. Preserve and restore the user's current settings, themes and display configuration. Do not publish raw device logs or screenshots containing personal information.
 
-## Fósforo2 GPU capture test build
+## Fosforo-dev GPU capture test build
 
-The debug APK is the separate **Fósforo2** app (`dev.pako.bfi.fosforo2`, version
-`1.0-gpu-test6`); its code namespace remains `dev.pako.bfi`. Install `fosforo2.apk`
-alongside stable Fósforo. Its settings, downloaded shaders, accessibility service,
-notification permission and capture consent are separate. Do not uninstall or
-clear stable Fósforo to install this test build.
+The debug APK is the separate **Fosforo-dev** app (`dev.pako.bfi.fosforo2`, version
+`1.0-gpu-test8`); its code namespace remains `dev.pako.bfi`. Install `fosforo-dev.apk`
+alongside stable Fósforo. It updates earlier Fósforo2 builds without clearing their
+settings. Its downloaded shaders, accessibility service, notification permission
+and capture consent remain separate from stable. Do not uninstall or clear either
+app to install this test build. Developer builds have a red icon and show their
+Git branch below the home title.
 
 Stop stable Fósforo effects before testing so the two overlays cannot interfere.
-Grant access to **Fósforo2**, then compare BFI-only, CRT-only and combined output
+Grant access to **Fosforo-dev**, then compare BFI-only, CRT-only and combined output
 with the same display mode, shader, pattern and moving game scene. Check touch and
 controller response, occasional flashes, notification Stop, scope pause/resume,
 lock/unlock and restart after Stop. Run only one app's effects at a time; stop
-Fósforo2 before returning to stable. Preserve both apps' existing settings.
+Fosforo-dev before returning to stable. Preserve both apps' existing settings.
 Record software timings and device observations separately; this build alone does
 not establish a performance multiplier or physical BFI accuracy.
+
+### Native Slang bindings: test8
+
+Test8's Nova instrumentation reproduces the former `Unsupported uniform PassOutputSize0`
+failure with a two-pass shader, then checks the corrected indexed output/feedback
+sizes, positional lookup sampling with repeat wrap, named lookup/pass sizes and
+the `OriginalHistory0` current-image alias. Two rendered frames distinguish cleared
+feedback from the preceding pass output. Exact expected RGBA values are checked
+within one byte. Scalar parameters `CellSize1` and `CellSize` also render correctly;
+before the type guard, the fixture failed with `Unsupported shader input Cell1`.
+
+Debug assembly for all four ABIs, 160 unit tests, lint, APK signature and 16 KiB
+ZIP alignment passed. On-device native compiler diagnostics, block-layout pixels,
+resource bindings, all five bundled presets and developer identity checks passed.
+Saved preferences remained byte-for-byte unchanged after the test8 update. This
+does not check the complete downloaded corpus, reference-image parity, sustained
+gameplay, optical BFI timing or controller-to-panel latency.
+
+### Earlier GPU capture builds
 
 Build verification on 21 December 2026 used the existing `android-dev` Fedora 44
 container, its OpenJDK 25.0.4.1 and SDK platform 36 / Build Tools 36.0.0, with the

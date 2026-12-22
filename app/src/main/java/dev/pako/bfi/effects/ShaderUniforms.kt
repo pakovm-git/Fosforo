@@ -62,6 +62,8 @@ internal class ShaderUniforms(program:Int,stages:List<CompiledShaderStage>) {
 
 internal class ShaderUniform(val name:String,val type:Int,private val location:Int,
                              private val data:ByteBuffer?,private val offset:Int,private val matrixStride:Int) {
+    val sizeInput=if(type==GL_FLOAT_VEC2 || type==GL_FLOAT_VEC4)
+        shaderSizeInput(name.substringAfterLast('.')) else null
     fun setInt(value:Int) {
         check(type==GL_INT || type==GL_UNSIGNED_INT || type==GL_BOOL || type==GL_FLOAT || type==GL_SAMPLER_2D){"Invalid integer uniform $name"}
         if(type==GL_FLOAT){setFloat(value.toFloat());return}
